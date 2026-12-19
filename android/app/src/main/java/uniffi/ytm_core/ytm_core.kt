@@ -2873,6 +2873,11 @@ public object FfiConverterTypeCoreLyricSource: FfiConverterRustBuffer<CoreLyricS
 data class CoreLyricsExtras (
     var `roman`: List<kotlin.String>, 
     var `trans`: List<kotlin.String>, 
+    /**
+     * Per line, a JSON array of `[surface, reading]` furigana segments covering the
+     * line (reading empty away from kanji); empty where a line has none.
+     */
+    var `furigana`: List<kotlin.String>, 
     var `error`: kotlin.String
 ) {
     
@@ -2887,6 +2892,7 @@ public object FfiConverterTypeCoreLyricsExtras: FfiConverterRustBuffer<CoreLyric
         return CoreLyricsExtras(
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -2894,12 +2900,14 @@ public object FfiConverterTypeCoreLyricsExtras: FfiConverterRustBuffer<CoreLyric
     override fun allocationSize(value: CoreLyricsExtras) = (
             FfiConverterSequenceString.allocationSize(value.`roman`) +
             FfiConverterSequenceString.allocationSize(value.`trans`) +
+            FfiConverterSequenceString.allocationSize(value.`furigana`) +
             FfiConverterString.allocationSize(value.`error`)
     )
 
     override fun write(value: CoreLyricsExtras, buf: ByteBuffer) {
             FfiConverterSequenceString.write(value.`roman`, buf)
             FfiConverterSequenceString.write(value.`trans`, buf)
+            FfiConverterSequenceString.write(value.`furigana`, buf)
             FfiConverterString.write(value.`error`, buf)
     }
 }

@@ -351,6 +351,9 @@ pub struct CoreCommentPage {
 pub struct CoreLyricsExtras {
     pub roman: Vec<String>,
     pub trans: Vec<String>,
+    /// Per line, a JSON array of `[surface, reading]` furigana segments covering the
+    /// line (reading empty away from kanji); empty where a line has none.
+    pub furigana: Vec<String>,
     pub error: String,
 }
 
@@ -1032,9 +1035,14 @@ pub fn lyrics_extras(
             Some(extras) => CoreLyricsExtras {
                 roman: extras.roman.into_iter().map(|o| o.unwrap_or_default()).collect(),
                 trans: extras.trans.into_iter().map(|o| o.unwrap_or_default()).collect(),
+                furigana: extras
+                    .furigana
+                    .into_iter()
+                    .map(|o| o.map(|segs| serde_json::to_string(&segs).unwrap_or_default()).unwrap_or_default())
+                    .collect(),
                 error: String::new(),
             },
-            None => CoreLyricsExtras { roman: Vec::new(), trans: Vec::new(), error: "no extras".into() },
+            None => CoreLyricsExtras { roman: Vec::new(), trans: Vec::new(), furigana: Vec::new(), error: "no extras".into() },
         }
     })
 }

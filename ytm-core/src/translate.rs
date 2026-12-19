@@ -27,6 +27,11 @@ const BATCH_SEPARATOR: &str = "\n\n;\n\n";
 pub struct Extras {
     pub roman: Vec<Option<String>>,
     pub trans: Vec<Option<String>>,
+    /// Furigana for Japanese lines: `(surface, reading)` segments covering the whole
+    /// line, the reading empty except on runs of kanji. `None` where a line has no
+    /// kanji or its reading could not be aligned with confidence.
+    #[serde(default)]
+    pub furigana: Vec<Option<Vec<(String, String)>>>,
     /// Fingerprint of the lines these were made from. The same song can be shown from a
     /// different source (a custom pick) with the same number of lines, and that source's
     /// translation must not be served in its place.
@@ -86,7 +91,13 @@ impl Client {
         let suffix = if translate { "" } else { "_roman_only" };
         let file = self.dir.join(format!("{}.json", safe_name(&format!("{cache_key}_{target}{suffix}"))));
         let hash = lines_hash(lines);
-        if let Some(e) = self.load(&file, hash, lines.len(), SystemTime::now()) {
+        if let Some(mut e) = self.load(&file, hash, lines.len(), SystemTime::now()) {
+            // Entries cached before furigana existed get theirs from the romanization
+            // they already carry, so nobody waits on a refetch for it.
+            if e.furigana.len() != lines.len() {
+                e.furigana = compute_furigana(lines, &e.roman, lang);
+                self.store(&file, &e, SystemTime::now());
+            }
             return Some(e);
         }
         // Distinct non-empty lines only; choruses repeat.
@@ -154,9 +165,12 @@ impl Client {
         }
 
         let pick = |table: &[Option<String>], l: &str| uniq.iter().position(|u| *u == l.trim()).and_then(|i| table[i].clone());
+        let roman: Vec<Option<String>> = lines.iter().map(|l| pick(&roman, l)).collect();
+        let furigana = compute_furigana(lines, &roman, lang);
         let e = Extras {
-            roman: lines.iter().map(|l| pick(&roman, l)).collect(),
             trans: lines.iter().map(|l| pick(&trans, l)).collect(),
+            roman,
+            furigana,
             lines_hash: hash,
         };
         if complete {
@@ -328,6 +342,258 @@ pub fn non_latin(s: &str) -> bool {
     s.chars().any(|c| c.is_alphabetic() && !matches!(c as u32, 0..=0x024F | 0x1E00..=0x1EFF | 0x2C60..=0x2C7F | 0xA720..=0xA7FF | 0xFF21..=0xFF5A))
 }
 
+fn is_kanji(c: char) -> bool {
+    matches!(c as u32, 0x4E00..=0x9FFF | 0x3400..=0x4DBF | 0xF900..=0xFAFF | 0x20000..=0x2A6DF)
+}
+
+fn is_kana(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x309F | 0x30A0..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9F)
+}
+
+fn to_hiragana(c: char) -> char {
+    match c as u32 {
+        0x30A0..=0x30FF => char::from_u32(c as u32 - 0x60).unwrap_or(c),
+        _ => c,
+    }
+}
+
+/// Furigana for every line that is Japanese, aligned from its romanization.
+fn compute_furigana(lines: &[String], roman: &[Option<String>], lang: Option<&str>) -> Vec<Option<Vec<(String, String)>>> {
+    let declared = lang.is_some_and(|l| l.split(['-', '_']).next().is_some_and(|b| b.eq_ignore_ascii_case("ja")));
+    lines
+        .iter()
+        .zip(roman.iter())
+        .map(|(l, r)| {
+            if !declared && script_language(l) != Some("ja") {
+                return None;
+            }
+            r.as_deref().and_then(|r| align_furigana(l, r))
+        })
+        .collect()
+}
+
+/// One romaji mora: the longest table entry starting at `s`, as `(kana, romaji len)`.
+fn romaji_mora(s: &[char]) -> Option<(&'static str, usize)> {
+    const TABLE: &[(&str, &str)] = &[
+        ("kya", "きゃ"), ("kyu", "きゅ"), ("kyo", "きょ"), ("sha", "しゃ"), ("shu", "しゅ"), ("syo", "しょ"), ("shi", "し"), ("si", "し"),
+        ("cha", "ちゃ"), ("chu", "ちゅ"), ("cho", "ちょ"), ("chi", "ち"), ("ti", "ち"), ("tsu", "つ"), ("tu", "つ"), ("tsa", "つぁ"),
+        ("nya", "にゃ"), ("nyu", "にゅ"), ("nyo", "にょ"), ("hya", "ひゃ"), ("hyu", "ひゅ"), ("hyo", "ひょ"), ("mya", "みゃ"), ("myu", "みゅ"),
+        ("myo", "みょ"), ("rya", "りゃ"), ("ryu", "りゅ"), ("ryo", "りょ"), ("gya", "ぎゃ"), ("gyu", "ぎゅ"), ("gyo", "ぎょ"), ("ja", "じゃ"),
+        ("ju", "じゅ"), ("jo", "じょ"), ("ji", "じ"), ("zi", "じ"), ("dya", "ぢゃ"), ("dyu", "ぢゅ"), ("dyo", "ぢょ"), ("di", "ぢ"), ("du", "づ"),
+        ("bya", "びゃ"), ("byu", "びゅ"), ("byo", "びょ"), ("pya", "ぴゃ"), ("pyu", "ぴゅ"), ("pyo", "ぴょ"),
+        ("ka", "か"), ("ki", "き"), ("ku", "く"), ("ke", "け"), ("ko", "こ"), ("ga", "が"), ("gi", "ぎ"), ("gu", "ぐ"), ("ge", "げ"), ("go", "ご"),
+        ("sa", "さ"), ("su", "す"), ("se", "せ"), ("so", "そ"), ("za", "ざ"), ("zu", "ず"), ("ze", "ぜ"), ("zo", "ぞ"),
+        ("ta", "た"), ("te", "て"), ("to", "と"), ("da", "だ"), ("de", "で"), ("do", "ど"), ("na", "な"), ("ni", "に"), ("nu", "ぬ"), ("ne", "ね"),
+        ("no", "の"), ("ha", "は"), ("hi", "ひ"), ("fu", "ふ"), ("hu", "ふ"), ("he", "へ"), ("ho", "ほ"), ("ba", "ば"), ("bi", "び"), ("bu", "ぶ"),
+        ("be", "べ"), ("bo", "ぼ"), ("pa", "ぱ"), ("pi", "ぴ"), ("pu", "ぷ"), ("pe", "ぺ"), ("po", "ぽ"), ("ma", "ま"), ("mi", "み"), ("mu", "む"),
+        ("me", "め"), ("mo", "も"), ("ya", "や"), ("yu", "ゆ"), ("yo", "よ"), ("ra", "ら"), ("ri", "り"), ("ru", "る"), ("re", "れ"), ("ro", "ろ"),
+        ("wa", "わ"), ("wo", "を"), ("a", "あ"), ("i", "い"), ("u", "う"), ("e", "え"), ("o", "お"),
+    ];
+    for len in (1..=3).rev() {
+        if s.len() < len {
+            continue;
+        }
+        let head: String = s[..len].iter().collect();
+        if let Some((_, kana)) = TABLE.iter().find(|(r, _)| *r == head) {
+            return Some((kana, len));
+        }
+    }
+    None
+}
+
+/// Long vowels spelt the ways romanizations spell them (`ō`, `ou`) as plain vowels.
+fn expand_long_vowels(word: &str) -> String {
+    word.chars().flat_map(|c| match c {
+        'ā' | 'â' => ['a', 'a'],
+        'ī' | 'î' => ['i', 'i'],
+        'ū' | 'û' => ['u', 'u'],
+        'ē' | 'ê' => ['e', 'e'],
+        'ō' | 'ô' => ['o', 'u'],
+        _ => [c, '\0'],
+    }).filter(|c| *c != '\0').collect()
+}
+
+/// A romanization back into the kana it was read from, for lining its reading up
+/// against the kanji it belongs to. Words already Latin in the original line stay
+/// out: they were never kana, and would only be eaten by a neighbouring kanji run.
+fn romaji_to_kana(roman: &str, line: &str) -> String {
+    let latin: std::collections::HashSet<String> = line
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|w| w.len() >= 2)
+        .map(|w| w.to_ascii_lowercase())
+        .collect();
+    let cleaned: String = roman.chars().map(|c| if c == '\'' || c == '’' { '\0' } else { c }).filter(|c| *c != '\0').collect();
+    let mut out = String::new();
+    for word in cleaned.split(|c: char| !(c.is_alphabetic())).filter(|w| !w.is_empty()) {
+        let word = word.to_lowercase();
+        if latin.contains(&word) {
+            continue;
+        }
+        let expanded = expand_long_vowels(&word);
+        let s: Vec<char> = expanded.chars().collect();
+        let mut i = 0;
+        while i < s.len() {
+            // Doubled consonants and `tch` begin with the small っ.
+            if s[i..].starts_with(&['t', 'c', 'h']) {
+                out.push('っ');
+                i += 1;
+                continue;
+            }
+            if i + 1 < s.len() && s[i] == s[i + 1] && s[i].is_ascii_alphabetic() && !"aeioun".contains(s[i]) {
+                out.push('っ');
+                i += 1;
+                continue;
+            }
+            // A nasal before a consonant (or at the end) is ん, not the start of a mora.
+            if (s[i] == 'n' || s[i] == 'm') && (i + 1 == s.len() || !"aeiouy".contains(s[i + 1])) {
+                out.push('ん');
+                i += 1;
+                continue;
+            }
+            match romaji_mora(&s[i..]) {
+                Some((kana, len)) => {
+                    out.push_str(kana);
+                    i += len;
+                }
+                None => i += 1,
+            }
+        }
+    }
+    out
+}
+
+/// How well an original kana sits on a reading kana: exact, or a spelling the
+/// reading of that kana is actually pronounced with (`は` as わ, the long mark ー
+/// standing for whatever vowel a long vowel was romanized from).
+fn kana_match(orig: char, read: char) -> Option<i32> {
+    let orig = to_hiragana(orig);
+    if orig == read {
+        return Some(10);
+    }
+    let pair = (orig, read);
+    if matches!(pair, ('は', 'わ') | ('へ', 'え') | ('を', 'お') | ('ぢ', 'じ') | ('づ', 'ず')) {
+        return Some(9);
+    }
+    if orig == 'ー' && matches!(read, 'あ' | 'い' | 'う' | 'え' | 'お') {
+        return Some(6);
+    }
+    if matches!(pair, ('ぁ', 'あ') | ('ぃ', 'い') | ('ぅ', 'う') | ('ぇ', 'え') | ('ぉ', 'お') | ('ゃ', 'や') | ('ゅ', 'ゆ') | ('ょ', 'よ') | ('っ', 'つ')) {
+        return Some(6);
+    }
+    None
+}
+
+/// `(surface, reading)` segments covering `line`, the reading set on each run of
+/// kanji and empty elsewhere. The line's romanization is turned back into kana and
+/// lined up against the line (kana have to match, kanji take what falls between
+/// them); a line-up that needs a kana skipped either way is not trusted.
+fn align_furigana(line: &str, roman: &str) -> Option<Vec<(String, String)>> {
+    let orig: Vec<char> = line.chars().collect();
+    if !orig.iter().any(|c| is_kanji(*c)) {
+        return None;
+    }
+    let read: Vec<char> = romaji_to_kana(roman, line).chars().collect();
+    if read.is_empty() {
+        return None;
+    }
+    #[derive(Clone, Copy, PartialEq)]
+    enum Step {
+        Kana,
+        Kanji { run: usize, rd: usize },
+        Other,
+        SkipKana,
+        SkipRead,
+    }
+    let (n, m) = (orig.len(), read.len());
+    const NEG: i32 = i32::MIN / 4;
+    let mut best = vec![vec![NEG; m + 1]; n + 1];
+    let mut choice: Vec<Vec<Option<Step>>> = vec![vec![None; m + 1]; n + 1];
+    best[n][m] = 0;
+    for i in (0..=n).rev() {
+        for j in (0..=m).rev() {
+            if i == n && j == m {
+                continue;
+            }
+            let (mut b, mut ch) = (NEG, None);
+            let consider = |score: i32, step: Step, b: &mut i32, ch: &mut Option<Step>| {
+                if score > *b {
+                    *b = score;
+                    *ch = Some(step);
+                }
+            };
+            if j < m && best[i][j + 1] > NEG / 2 {
+                consider(best[i][j + 1] - 8, Step::SkipRead, &mut b, &mut ch);
+            }
+            if i < n {
+                let c = orig[i];
+                if is_kana(c) {
+                    if j < m {
+                        if let Some(s) = kana_match(c, read[j]) {
+                            if best[i + 1][j + 1] > NEG / 2 {
+                                consider(best[i + 1][j + 1] + s, Step::Kana, &mut b, &mut ch);
+                            }
+                        }
+                    }
+                    if best[i + 1][j] > NEG / 2 {
+                        consider(best[i + 1][j] - 8, Step::SkipKana, &mut b, &mut ch);
+                    }
+                } else if is_kanji(c) {
+                    // Longest run first: a compound (今日) takes its whole reading
+                    // rather than splitting it between its kanji.
+                    let mut longest = 0;
+                    while i + longest < n && is_kanji(orig[i + longest]) {
+                        longest += 1;
+                    }
+                    for run in (1..=longest).rev() {
+                        for rd in 1..=(m - j) {
+                            if best[i + run][j + rd] > NEG / 2 {
+                                consider(best[i + run][j + rd], Step::Kanji { run, rd }, &mut b, &mut ch);
+                            }
+                        }
+                    }
+                } else if best[i + 1][j] > NEG / 2 {
+                    consider(best[i + 1][j], Step::Other, &mut b, &mut ch);
+                }
+            }
+            best[i][j] = b;
+            choice[i][j] = ch;
+        }
+    }
+    if choice[0][0].is_none() {
+        return None;
+    }
+    let mut segs: Vec<(String, String)> = Vec::new();
+    let mut plain = String::new();
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        match choice[i][j]? {
+            Step::Kana => {
+                plain.push(orig[i]);
+                i += 1;
+                j += 1;
+            }
+            Step::Other => {
+                plain.push(orig[i]);
+                i += 1;
+            }
+            Step::Kanji { run, rd } => {
+                if !plain.is_empty() {
+                    segs.push((std::mem::take(&mut plain), String::new()));
+                }
+                segs.push((orig[i..i + run].iter().collect(), read[j..j + rd].iter().collect()));
+                i += run;
+                j += rd;
+            }
+            // A reading that cannot be lined up cleanly keeps its kanji bare.
+            Step::SkipKana | Step::SkipRead => return None,
+        }
+    }
+    if !plain.is_empty() {
+        segs.push((plain, String::new()));
+    }
+    Some(segs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,7 +605,7 @@ mod tests {
     }
 
     fn extras(lines: &[String]) -> Extras {
-        Extras { roman: vec![None; lines.len()], trans: lines.iter().map(|l| Some(format!("{l}!"))).collect(), lines_hash: lines_hash(lines) }
+        Extras { roman: vec![None; lines.len()], trans: lines.iter().map(|l| Some(format!("{l}!"))).collect(), furigana: vec![None; lines.len()], lines_hash: lines_hash(lines) }
     }
 
     fn used_at(path: &Path, secs_ago: u64) {
@@ -418,6 +684,39 @@ mod tests {
         c.store(&c.dir.join("last.json"), &extras(&lines), SystemTime::now());
         assert!(!stale.exists());
         let _ = std::fs::remove_dir_all(&c.dir);
+    }
+
+    fn segs(line: &str, roman: &str) -> Vec<(String, String)> {
+        align_furigana(line, roman).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_reading_lines_up_with_the_kanji_it_belongs_to() {
+        assert_eq!(
+            segs("夜に駆ける", "Yoru ni kakeru"),
+            [("夜", "よる"), ("に", ""), ("駆", "か"), ("ける", "")]
+        );
+        // 明日行 is one run of kanji, so it carries the run's whole reading.
+        assert_eq!(
+            segs("今日は明日行く", "kyō wa ashita iku"),
+            [("今日", "きょう"), ("は", ""), ("明日行", "あしたい"), ("く", "")]
+        );
+        assert_eq!(
+            segs("東京は日本の首都です", "Tōkyō wa Nihon no shuto desu"),
+            [("東京", "とうきょう"), ("は", ""), ("日本", "にほん"), ("の", ""), ("首都", "しゅと"), ("です", "")]
+        );
+        // The doubled consonant of がっこう is a っ in the reading.
+        assert_eq!(
+            segs("学校は近いです", "gakkou wa chikai desu"),
+            [("学校", "がっこう"), ("は", ""), ("近", "ちか"), ("いです", "")]
+        );
+    }
+
+    #[test]
+    fn a_reading_that_will_not_line_up_gets_no_furigana() {
+        assert!(align_furigana("夜に駆ける", "completely different words here").is_none());
+        assert!(align_furigana("ありがとう", "arigatou").is_none());
+        assert!(align_furigana("夜に駆ける", "").is_none());
     }
 
     #[test]

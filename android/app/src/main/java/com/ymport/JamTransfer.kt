@@ -159,10 +159,9 @@ fun JamScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Listen together", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
             "Start a room or join one with a code. Everyone hears the same song at the same moment; the host's app is in charge.",
             style = MaterialTheme.typography.bodySmall,
@@ -172,12 +171,13 @@ fun JamScreen(
             Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (!connected) {
-            OutlinedTextField(
+            SectionHeader("Start a room")
+            AppTextField(
                 value = name,
                 onValueChange = { name = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Your name in the room") },
-                singleLine = true
+                placeholder = "Your name in the room",
+                leadingIcon = Icons.Default.Person
             )
             Button(
                 modifier = Modifier.fillMaxWidth(),
@@ -186,14 +186,13 @@ fun JamScreen(
                     onCreate(name.trim().ifBlank { "Guest" })
                 }
             ) { Text("Start a room") }
-            HorizontalDivider()
-            OutlinedTextField(
+            SectionHeader("Join a room")
+            AppTextField(
                 value = joinCode,
                 onValueChange = { joinCode = it.uppercase() },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Room code") },
-                placeholder = { Text("ABC234") },
-                singleLine = true
+                placeholder = "Room code (e.g. ABC234)",
+                leadingIcon = Icons.Default.VpnKey
             )
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
@@ -205,47 +204,96 @@ fun JamScreen(
             ) { Text("Join room") }
         } else {
             val code = roomCode
-            if (code.isNotBlank()) {
-                Text("Room code: $code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
-            Text(
-                "You: ${you.ifBlank { "…" }}" + if (host.isNotBlank()) " · Host: $host" else "",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            if (notice.isNotBlank()) {
-                Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppCard {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (code.isNotBlank()) {
+                        Text(code, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "You: ${you.ifBlank { "…" }}" + if (host.isNotBlank()) " · Host: $host" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (notice.isNotBlank()) {
+                        Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    val link = "https://grapedjuice.github.io/ytm-rs/jam/?c=$code"
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Listen together with me: $link")
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val link = "https://grapedjuice.github.io/ytm-rs/jam/?c=$code"
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "Listen together with me: $link")
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Share room"))
                     }
-                    context.startActivity(Intent.createChooser(intent, "Share room"))
-                }) {
+                ) {
                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share room")
+                    Text("Share room", maxLines = 1, softWrap = false)
                 }
-                OutlinedButton(onClick = onLeave) { Text(if (isHost) "End room" else "Leave") }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onLeave
+                ) { Text(if (isHost) "End room" else "Leave", maxLines = 1, softWrap = false) }
             }
             if (members.isNotEmpty()) {
-                Text("In the room", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                members.forEach { member ->
-                    Text("• $member", style = MaterialTheme.typography.bodyMedium)
+                SectionHeader("In the room")
+                AppCard {
+                    members.forEachIndexed { index, member ->
+                        if (index > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                member,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (member == host) {
+                                Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                    Text(
+                                        "Host",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if (isHost) {
-                HorizontalDivider()
-                Text("Guest permissions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                SettingsToggleRow("Control playback", "Guests can play, pause, skip and seek", ctrlOn) { on ->
-                    ctrlOn = on
-                    onSetControl(on, queueOn)
-                }
-                SettingsToggleRow("Add songs", "Guests can add songs to the queue", queueOn) { on ->
-                    queueOn = on
-                    onSetControl(ctrlOn, on)
+                SectionHeader("Guest permissions")
+                AppCard {
+                    SettingsToggleRow("Control playback", "Guests can play, pause, skip and seek", ctrlOn) { on ->
+                        ctrlOn = on
+                        onSetControl(on, queueOn)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    SettingsToggleRow("Add songs", "Guests can add songs to the queue", queueOn) { on ->
+                        queueOn = on
+                        onSetControl(ctrlOn, on)
+                    }
                 }
                 Text(
                     "Guests' requests are applied automatically as they arrive.",
@@ -253,14 +301,14 @@ fun JamScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                HorizontalDivider()
-                Text("Room controls", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                SectionHeader("Room controls")
                 if (!queueAllowed) {
                     Text("The host isn't letting guests add songs right now.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val playing = currentTrack
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
+                        modifier = Modifier.weight(1f),
                         enabled = playing != null && queueAllowed,
                         onClick = {
                             scope.launch {
@@ -272,8 +320,9 @@ fun JamScreen(
                                 if (err.isNotBlank()) Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                             }
                         }
-                    ) { Text("Add this song") }
+                    ) { Text("Add this song", maxLines = 1, softWrap = false) }
                     OutlinedButton(
+                        modifier = Modifier.weight(1f),
                         enabled = playing != null && queueAllowed,
                         onClick = {
                             scope.launch {
@@ -285,13 +334,13 @@ fun JamScreen(
                                 if (err.isNotBlank()) Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                             }
                         }
-                    ) { Text("Play this song next") }
+                    ) { Text("Play this song next", maxLines = 1, softWrap = false) }
                 }
                 if (control) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onRequest(JSONObject().put("k", "toggle").toString()) }) { Text("Play/Pause") }
-                        OutlinedButton(onClick = { onRequest(JSONObject().put("k", "skip").toString()) }) { Text("Skip") }
-                        OutlinedButton(onClick = { onRequest(JSONObject().put("k", "prev").toString()) }) { Text("Previous") }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { onRequest(JSONObject().put("k", "toggle").toString()) }) { Text("Play/Pause", maxLines = 1, softWrap = false) }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { onRequest(JSONObject().put("k", "skip").toString()) }) { Text("Skip", maxLines = 1, softWrap = false) }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { onRequest(JSONObject().put("k", "prev").toString()) }) { Text("Previous", maxLines = 1, softWrap = false) }
                     }
                 } else {
                     Text("The host controls playback.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -301,13 +350,24 @@ fun JamScreen(
                 val queue = state.optJSONArray("queue") ?: JSONArray()
                 val index = state.optInt("index")
                 val nowTrack = if (queue.length() > 0 && index in 0 until queue.length()) queue.optJSONObject(index) else null
-                if (nowTrack != null) {
-                    Text(
-                        "Now: ${nowTrack.optString("title")} — ${nowTrack.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty()}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                SectionHeader("Now playing")
+                AppCard {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (nowTrack != null) {
+                            Text(
+                                "${nowTrack.optString("title")} — ${nowTrack.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty()}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text("${queue.length()} songs in the room queue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                Text("${queue.length()} songs in the room queue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -368,12 +428,8 @@ fun TransferSection() {
     val phase = status?.optString("phase").orEmpty()
     val doubts = status?.optJSONArray("doubts") ?: JSONArray()
 
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AppCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Transfer from Spotify", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(
                 "Copy a Spotify playlist or Liked Songs to YouTube Music. Pasted public playlist links work without a Spotify sign-in; Liked Songs needs one.",
@@ -387,12 +443,12 @@ fun TransferSection() {
                 "loading" -> Text("Spotify: loading…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Text("Spotify: unknown", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            OutlinedTextField(
+            AppTextField(
                 value = spdc,
                 onValueChange = { spdc = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("sp_dc cookie (optional)") },
-                singleLine = true
+                placeholder = "sp_dc cookie (optional)",
+                leadingIcon = Icons.Default.VpnKey
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
@@ -412,7 +468,7 @@ fun TransferSection() {
             // Spotify library (signed in): tap one to use it as the source.
             val library = account?.optJSONArray("library")
             if (library != null && library.length() > 0) {
-                Text("Your Spotify playlists", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                SectionHeader("Your Spotify playlists")
                 for (i in 0 until library.length()) {
                     val entry = library.optJSONObject(i) ?: continue
                     Row(
@@ -441,9 +497,9 @@ fun TransferSection() {
                     }
                 }
             }
-            HorizontalDivider()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             // Source
-            Text("From", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            SectionHeader("From")
             listOf("playlist" to "A Spotify playlist link", "liked" to "My Spotify Liked Songs").forEach { (value, label) ->
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { sourceKind = value }.padding(vertical = 2.dp),
@@ -455,12 +511,12 @@ fun TransferSection() {
                 }
             }
             if (sourceKind == "playlist") {
-                OutlinedTextField(
+                AppTextField(
                     value = link,
                     onValueChange = { link = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("open.spotify.com/playlist/… or spotify:playlist:…") },
-                    singleLine = true
+                    placeholder = "open.spotify.com/playlist/… or spotify:playlist:…",
+                    leadingIcon = Icons.Default.Link
                 )
                 OutlinedButton(
                     enabled = !looking && link.isNotBlank(),
@@ -483,7 +539,7 @@ fun TransferSection() {
                 }
             }
             // Destination
-            Text("To", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            SectionHeader("To")
             listOf("playlist" to "A new private YouTube playlist", "liked" to "YouTube Liked Songs").forEach { (value, label) ->
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { destKind = value }.padding(vertical = 2.dp),
@@ -495,12 +551,12 @@ fun TransferSection() {
                 }
             }
             if (destKind == "playlist") {
-                OutlinedTextField(
+                AppTextField(
                     value = destName,
                     onValueChange = { destName = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("New playlist name") },
-                    singleLine = true
+                    placeholder = "New playlist name",
+                    leadingIcon = Icons.Default.MusicNote
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -548,7 +604,7 @@ fun TransferSection() {
             }
             // Progress + review
             if (status != null && (running || phase == "done" || phase == "failed" || phase == "review")) {
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Text(
                     "Phase: $phase" + if (status!!.has("name") && status!!.optString("name").isNotBlank()) " — ${status!!.optString("name")}" else "",
                     style = MaterialTheme.typography.bodyMedium,
@@ -590,7 +646,7 @@ fun TransferSection() {
                     }
                 }
                 if (phase == "review" && doubts.length() > 0) {
-                    Text("Review uncertain matches", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    SectionHeader("Review uncertain matches")
                     for (di in 0 until doubts.length()) {
                         val doubt = doubts.optJSONObject(di) ?: continue
                         val decided = doubt.optString("decision").let { it.isNotBlank() && it != "None" }

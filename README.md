@@ -8,9 +8,9 @@ Android port of [`ytm-rs`](https://github.com/grapedjuice/ytm-rs) (YouTube Music
 
 The UI is in English. Lyrics are loaded once on the player page and reused by the full-screen lyrics view.
 
-The launcher icon is an adaptive vinyl-and-play mark on a crimson gradient, with a deepened gradient in dark mode and a monochrome layer for Android 13+ themed icons. The mini player is a translucent glass card over the current artwork; it only appears while a song is queued, and swiping it away stops playback and clears the queue.
+The launcher icon is an adaptive vinyl-and-play mark on a crimson gradient, with a deepened gradient in dark mode and a monochrome layer for Android 13+ themed icons. The mini player is a translucent floating card over the page content (what is behind it shows through); it only appears while a song is queued, and swiping it away stops playback and clears the queue.
 
-Current release: **0.2.0**.
+Current release: **0.3.0**.
 
 ## Prerequisites
 
@@ -91,7 +91,8 @@ like/dislike/save/subscribe, queue (find, remove, reorder, clear upcoming),
 song radio and autoplay, repeat/shuffle, sleep timer (minutes or end of
 track), playback speed, A-B repeat, SponsorBlock, heatmap, comments,
 credits, related, synced lyrics (all sources, manual search, custom lyrics,
-reset, romanization/translation), downloads, account sign-in by cookie and
+reset, romanization/translation, and separate Romaji/Furigana toggles for
+Japanese lyrics on the full-screen lyrics page), downloads, account sign-in by cookie and
 channel switching, deep links for songs/albums/playlists/artists (incl.
 shared text), proxy settings (system/off/custom, applied at once), content
 language & country, Restricted Mode, hide-explicit, ListenBrainz scrobbling,

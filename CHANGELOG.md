@@ -5,6 +5,40 @@ All notable changes to ym-port are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- **Japanese lyrics helpers:** on the full-screen lyrics page, Japanese lyrics
+  get separate **Romaji** and **Furigana** toggles, remembered across songs.
+  Romaji shows a romanized line under each sung line, independently of the
+  translation toggle; furigana puts each kanji run's reading over it as ruby
+  text, derived from the line's romanization and cached with the other lyric
+  extras (older cached extras gain theirs without a refetch). Both apply only
+  to Japanese sources and only on the full-screen page; the player page's
+  lyric preview is unchanged.
+
+### Changed
+
+- **Mini player:** now a floating translucent card over the page content
+  instead of a card in the bottom bar over its blurred cover — the content
+  scrolling underneath shows through it. Appearance (only while a song is
+  queued) and swipe-to-dismiss behaviour are unchanged.
+- **Design consistency:** the Jam tab now follows the Search tab's design
+  language (pill text fields, surface cards with hairline borders, section
+  headers, equal-weight button rows), and the same shared components
+  (`AppTextField`, `AppCard`, `SectionHeader`) now back every text field in
+  the app — queue/collection find fields, the manual lyrics dialog, playlist
+  dialogs, proxy and ListenBrainz settings, dropdowns, and the Spotify
+  transfer section.
+
+### Fixed
+
+- **Furigana karaoke:** with furigana on, the sung-colour fill now runs
+  character by character (and only the active line recomposes per tick)
+  instead of segment by segment, which looked delayed. The active line's
+  romaji line is also shown larger.
+
 ## [0.2.0] - 2026-12-19
 
 The first big porting release: most of the desktop `ytm-rs` feature set that
@@ -91,5 +125,6 @@ Rust core.
   related songs, moods, and sign-in by pasting the `music.youtube.com`
   cookie.
 
+[0.3.0]: https://github.com/18mson/ym-port/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/18mson/ym-port/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/18mson/ym-port/releases/tag/v0.1.0

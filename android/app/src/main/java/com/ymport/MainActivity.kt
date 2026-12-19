@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
@@ -64,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -589,6 +591,83 @@ fun AsyncThumb(url: String, modifier: Modifier = Modifier) {
         Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** The app's text field, in the Search box's language: a pill with a surface fill
+ *  and a hairline border, no floating label or underline, an optional leading icon
+ *  and a clear button when there is text to clear. Multi-line fields keep the same
+ *  fill and border with a rounded-rectangle shape instead of a pill. */
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    leadingIcon: ImageVector? = null,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    readOnly: Boolean = false,
+    enabled: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    trailingIcon: (@Composable () -> Unit)? = null
+) {
+    val shape = if (singleLine) CircleShape else RoundedCornerShape(12.dp)
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), shape),
+        shape = shape,
+        placeholder = placeholder?.let { { Text(it) } },
+        leadingIcon = leadingIcon?.let { { Icon(it, contentDescription = null) } },
+        trailingIcon = trailingIcon ?: if (!readOnly && value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear")
+                }
+            }
+        } else {
+            null
+        },
+        singleLine = singleLine,
+        minLines = minLines,
+        readOnly = readOnly,
+        enabled = enabled,
+        keyboardOptions = keyboardOptions,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            disabledContainerColor = MaterialTheme.colorScheme.surface,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent
+        )
+    )
+}
+
+/** A section heading, the way Search heads its sections. */
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+    )
+}
+
+/** The app's card: a surface panel with a hairline border, as Search groups its
+ *  results and empty states in. */
+@Composable
+fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(content = content)
     }
 }
 
@@ -1321,139 +1400,6 @@ fun YtmPortApp(
                 exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(200))
             ) {
                 Column {
-                    // Mini Player: a floating glass card (transparent parent,
-                    // translucent blurred-cover card), shown only while a song
-                    // is queued/playing. Swipe it away to stop playback.
-                    if (hasQueue) {
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart || value == SwipeToDismissBoxValue.StartToEnd) {
-                                    stopPlaybackAndClearQueue()
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                        )
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            backgroundContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f))
-                                        .padding(horizontal = 20.dp),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Close player",
-                                        tint = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                shadowElevation = 6.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Box {
-                                    if (currentTrack.thumbUrl.isNotBlank()) {
-                                        AsyncThumb(
-                                            currentTrack.thumbUrl,
-                                            Modifier
-                                                .matchParentSize()
-                                                .clip(RoundedCornerShape(16.dp))
-                                                .blur(18.dp)
-                                                .alpha(0.55f)
-                                        )
-                                    }
-                                    Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = hasQueue) { showPlayerState.value = true }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AsyncThumb(
-                                currentTrack.thumbUrl,
-                                Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                MarqueeText(
-                                    text = currentTrack.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                MarqueeText(
-                                    text = when {
-                                        playbackError != null -> playbackError
-                                        resolvingState.value -> "Finding a stream..."
-                                        isBufferingState.value -> "Buffering..."
-                                        else -> currentTrack.artist
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 15.sp),
-                                    color = if (playbackError != null) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .clickable(enabled = hasQueue && currentTrack.localUri == null) {
-                                        showPlayerState.value = true
-                                        showLyricsState.value = true
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Article,
-                                    contentDescription = "Lyrics",
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .clickable { togglePlayPause() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isBuffering && hasQueue) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = "Play/Pause",
-                                        tint = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                }
-                            }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         Tab.entries.forEach { tab ->
                             val icon = when (tab) {
@@ -1705,6 +1651,135 @@ fun YtmPortApp(
                     onBack = { overlayCollection = null },
                     onOpenCollection = { t, i, k -> overlayCollection = Triple(t, i, k) }
                 )
+            }
+            // Mini Player: a floating glass card over the page content
+            // (bottom of the content area, above the NavigationBar), shown
+            // only while a song is queued/playing. Swipe it away to stop.
+            AnimatedVisibility(
+                visible = hasQueue && !showPlayer,
+                enter = slideInVertically(tween(300)) { it } + fadeIn(tween(250)),
+                exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(200)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { value ->
+                        if (value == SwipeToDismissBoxValue.EndToStart || value == SwipeToDismissBoxValue.StartToEnd) {
+                            stopPlaybackAndClearQueue()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                )
+                SwipeToDismissBox(
+                    state = dismissState,
+                    backgroundContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f))
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Close player",
+                                tint = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    // Translucent surface only: the page content behind the card
+                    // shows through, rather than a blurred copy of the cover.
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.32f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box {
+                            Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = hasQueue) { showPlayerState.value = true }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncThumb(
+                        currentTrack.thumbUrl,
+                        Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        MarqueeText(
+                            text = currentTrack.title,
+                            style = MaterialTheme.typography.titleSmall.copy(lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        MarqueeText(
+                            text = when {
+                                playbackError != null -> playbackError
+                                resolvingState.value -> "Finding a stream..."
+                                isBufferingState.value -> "Buffering..."
+                                else -> currentTrack.artist
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 15.sp),
+                            color = if (playbackError != null) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable(enabled = hasQueue && currentTrack.localUri == null) {
+                                showPlayerState.value = true
+                                showLyricsState.value = true
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Article,
+                            contentDescription = "Lyrics",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { togglePlayPause() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isBuffering && hasQueue) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = "Play/Pause",
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -3059,18 +3134,12 @@ fun QueuePage(
                 FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f) })
             }
         }
-        OutlinedTextField(
+        AppTextField(
             value = find,
             onValueChange = { find = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Find in queue") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            trailingIcon = {
-                if (find.isNotEmpty()) {
-                    IconButton(onClick = { find = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear find", modifier = Modifier.size(18.dp)) }
-                }
-            },
-            singleLine = true
+            placeholder = "Find in queue",
+            leadingIcon = Icons.Default.Search
         )
 
         val current = queue.getOrNull(currentIndex)
@@ -3255,25 +3324,34 @@ fun LyricsPage(
     val scope = rememberCoroutineScope()
     // Reuse the player page's lyric preview fetch instead of fetching again
     // (and showing the spinner again) when the full-screen page opens.
+    val context = LocalContext.current
     var sources by remember(track.id) { mutableStateOf(initialSources) }
     var error by remember(track.id) { mutableStateOf<String?>(null) }
     var selected by remember(track.id) { mutableIntStateOf(0) }
     var translateOn by remember(track.id) { mutableStateOf(false) }
+    // Romaji and furigana are Japanese-lyrics only, and remembered across songs.
+    var romajiOn by remember {
+        mutableStateOf(context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("lyrics_romaji", false))
+    }
+    var furiganaOn by remember {
+        mutableStateOf(context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("lyrics_furigana", false))
+    }
     var extras by remember(track.id, selected) { mutableStateOf<CoreLyricsExtras?>(null) }
     var extrasLoading by remember(track.id, selected) { mutableStateOf(false) }
     var showManual by remember(track.id) { mutableStateOf(false) }
     var manualMsg by remember(track.id) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(translateOn, selected, sources) {
+    LaunchedEffect(translateOn, romajiOn, furiganaOn, selected, sources) {
         val srcNow = sources?.getOrNull(selected) ?: return@LaunchedEffect
-        if (!translateOn) {
+        val japanese = isJapaneseLyrics(srcNow)
+        if (!translateOn && !(japanese && (romajiOn || furiganaOn))) {
             extras = null
             return@LaunchedEffect
         }
         extrasLoading = true
         try {
             extras = withContext(Dispatchers.IO) {
-                lyricsExtras(track.id, srcNow.providerKey, srcNow.lines.map { it.text }, "id", true)
+                lyricsExtras(track.id, srcNow.providerKey, srcNow.lines.map { it.text }, "id", translateOn)
             }
         } catch (e: CancellationException) {
             throw e
@@ -3368,6 +3446,7 @@ fun LyricsPage(
                     }
                 }
 
+                val isJapanese = remember(source.language, source.lines) { isJapaneseLyrics(source) }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3378,6 +3457,24 @@ fun LyricsPage(
                         onClick = { translateOn = !translateOn },
                         label = { Text("Translation (ID)") }
                     )
+                    if (isJapanese) {
+                        FilterChip(
+                            selected = romajiOn,
+                            onClick = {
+                                romajiOn = !romajiOn
+                                context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("lyrics_romaji", romajiOn).apply()
+                            },
+                            label = { Text("Romaji") }
+                        )
+                        FilterChip(
+                            selected = furiganaOn,
+                            onClick = {
+                                furiganaOn = !furiganaOn
+                                context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("lyrics_furigana", furiganaOn).apply()
+                            },
+                            label = { Text("Furigana") }
+                        )
+                    }
                     if (extrasLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp))
                     if (manualMsg != null) {
                         Text(manualMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -3469,29 +3566,59 @@ fun LyricsPage(
                                     }
                                 }
                             } else null
+                            val furiganaJson = if (furiganaOn && isJapanese) extras?.furigana?.getOrNull(idx)?.takeIf { it.isNotBlank() } else null
+                            val furiganaSegs = remember(furiganaJson, line.text) {
+                                furiganaJson?.let { parseFurigana(it, line.text) }
+                            }
                             Column {
-                            Text(
-                                text = annotated ?: buildAnnotatedString { append(line.text) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = synced) { onSeek(line.startMs) }
-                                    .padding(vertical = 7.dp, horizontal = 8.dp),
-                                style = if (isCurrent) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                color = if (annotated != null) primary else animatedColor
-                            )
-                            if (translateOn && extras != null) {
+                            if (furiganaSegs != null) {
+                                FuriganaLine(
+                                    segments = furiganaSegs,
+                                    isCurrent = isCurrent,
+                                    // Only the active line reads the ticking position, so
+                                    // the rest don't recompose (and re-measure) every tick.
+                                    positionMs = if (isCurrent) positionMs else line.startMs,
+                                    lineStartMs = line.startMs,
+                                    lineEndMs = nextStart,
+                                    baseStyle = if (isCurrent) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
+                                    baseColor = animatedColor,
+                                    currentColor = primary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = synced) { onSeek(line.startMs) }
+                                        .padding(vertical = 7.dp, horizontal = 8.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = annotated ?: buildAnnotatedString { append(line.text) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = synced) { onSeek(line.startMs) }
+                                        .padding(vertical = 7.dp, horizontal = 8.dp),
+                                    style = if (isCurrent) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (annotated != null) primary else animatedColor
+                                )
+                            }
+                            if (((romajiOn && isJapanese) || translateOn) && extras != null) {
                                 val romanLine = extras?.roman?.getOrNull(idx)?.takeIf { it.isNotBlank() }
                                 val transLine = extras?.trans?.getOrNull(idx)?.takeIf { it.isNotBlank() }
-                                if (romanLine != null) {
+                                if (romajiOn && isJapanese && romanLine != null) {
                                     Text(
                                         romanLine,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                        style = if (isCurrent) {
+                                            MaterialTheme.typography.bodyLarge.copy(
+                                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        } else {
+                                            MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                                        },
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isCurrent) 0.95f else 0.8f),
                                         modifier = Modifier.padding(start = 8.dp, top = 2.dp)
                                     )
                                 }
-                                if (transLine != null) {
+                                if (translateOn && transLine != null) {
                                     Text(
                                         transLine,
                                         style = MaterialTheme.typography.bodySmall,
@@ -3618,10 +3745,10 @@ fun LyricsPage(
             title = { Text("Search other lyrics") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(mTitle, { mTitle = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(mArtist, { mArtist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(mAlbum, { mAlbum = it }, label = { Text("Album (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(mDuration, { mDuration = it }, label = { Text("Duration (m:ss)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    AppTextField(mTitle, { mTitle = it }, placeholder = "Title", modifier = Modifier.fillMaxWidth())
+                    AppTextField(mArtist, { mArtist = it }, placeholder = "Artist", modifier = Modifier.fillMaxWidth())
+                    AppTextField(mAlbum, { mAlbum = it }, placeholder = "Album (optional)", modifier = Modifier.fillMaxWidth())
+                    AppTextField(mDuration, { mDuration = it }, placeholder = "Duration (m:ss)", modifier = Modifier.fillMaxWidth())
                     Button(
                         enabled = !mBusy,
                         onClick = {
@@ -3717,6 +3844,113 @@ fun LyricsPage(
                 }
             }
         )
+    }
+}
+
+/** Whether these lyrics are Japanese: they use kana, or say so and use kanji. */
+private fun isJapaneseLyrics(src: CoreLyricSource): Boolean {
+    var hasKana = false
+    var hasKanji = false
+    for (line in src.lines) {
+        for (c in line.text) {
+            when (c.code) {
+                in 0x3040..0x30FF, in 0xFF66..0xFF9F -> hasKana = true
+                in 0x4E00..0x9FFF, in 0x3400..0x4DBF -> hasKanji = true
+            }
+        }
+    }
+    return hasKana || (src.language.lowercase().startsWith("ja") && hasKanji)
+}
+
+/** The `(surface, reading)` segments of one line's furigana JSON, or null when it
+ *  does not rebuild the line it was made for. */
+private fun parseFurigana(json: String, lineText: String): List<Pair<String, String>>? {
+    return try {
+        val arr = org.json.JSONArray(json)
+        val out = mutableListOf<Pair<String, String>>()
+        val joined = StringBuilder()
+        for (i in 0 until arr.length()) {
+            val seg = arr.getJSONArray(i)
+            val surface = seg.getString(0)
+            out.add(surface to seg.optString(1, ""))
+            joined.append(surface)
+        }
+        if (out.isEmpty() || joined.toString() != lineText) null else out
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/** A lyric line with each kanji run carrying its reading (furigana) over it, the
+ *  characters filling with the sung colour as the line is sung. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FuriganaLine(
+    segments: List<Pair<String, String>>,
+    isCurrent: Boolean,
+    positionMs: Long,
+    lineStartMs: Long,
+    lineEndMs: Long,
+    baseStyle: TextStyle,
+    baseColor: Color,
+    currentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val totalChars = segments.sumOf { it.first.length }.coerceAtLeast(1)
+    val span = (lineEndMs - lineStartMs).toFloat()
+    // When the line is being sung, the fill runs character by character over the
+    // whole line (as it does without furigana), not segment by segment.
+    val filling = isCurrent && span > 0f
+    fun charStart(index: Int): Long = lineStartMs + (index.toFloat() / totalChars * span).toLong()
+    fun charFill(index: Int): Float {
+        val cs = charStart(index)
+        val ce = charStart(index + 1).coerceAtLeast(cs + 1)
+        return if (positionMs >= ce) 1f else if (positionMs <= cs) 0f else (positionMs - cs).toFloat() / (ce - cs).toFloat()
+    }
+    FlowRow(modifier = modifier) {
+        var charIndex = 0
+        for ((surface, reading) in segments) {
+            val segStartChar = charIndex
+            charIndex += surface.length
+            val segColor = if (filling) lerp(baseColor, currentColor, charFill(charIndex - 1)) else baseColor
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = reading.ifEmpty { " " },
+                    style = baseStyle.copy(
+                        fontSize = baseStyle.fontSize * 0.45f,
+                        lineHeight = baseStyle.fontSize * 0.55f,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = segColor.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (filling) {
+                    Text(
+                        text = buildAnnotatedString {
+                            surface.forEachIndexed { ci, ch ->
+                                val f = charFill(segStartChar + ci)
+                                withStyle(
+                                    SpanStyle(
+                                        color = lerp(baseColor, currentColor, f),
+                                        fontWeight = if (f > 0.02f) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                ) { append(ch) }
+                            }
+                        },
+                        style = baseStyle,
+                        softWrap = false
+                    )
+                } else {
+                    Text(
+                        text = surface,
+                        style = baseStyle.copy(fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal),
+                        color = segColor,
+                        softWrap = false
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -4207,18 +4441,12 @@ fun CollectionScreen(
             )
         }
         if (tracks.isNotEmpty()) {
-            OutlinedTextField(
+            AppTextField(
                 value = find,
                 onValueChange = { find = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                placeholder = { Text("Find in this list") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (find.isNotEmpty()) {
-                        IconButton(onClick = { find = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear find", modifier = Modifier.size(18.dp)) }
-                    }
-                },
-                singleLine = true
+                placeholder = "Find in this list",
+                leadingIcon = Icons.Default.Search
             )
         }
         if (actionError != null) {
@@ -5736,11 +5964,12 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     if (accountLabel.isBlank()) {
-                        OutlinedTextField(
+                        AppTextField(
                             value = cookie,
                             onValueChange = { cookie = it },
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Paste the full Cookie header from music.youtube.com (must contain SAPISID)") },
+                            placeholder = "Paste the full Cookie header from music.youtube.com (must contain SAPISID)",
+                            singleLine = false,
                             minLines = 2
                         )
                         Spacer(modifier = Modifier.height(8.dp))

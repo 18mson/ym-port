@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -163,15 +165,14 @@ fun AddToPlaylistDialog(trackId: String, onDismiss: () -> Unit, onResult: (Strin
                         Text("No playlists yet — create one below.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                        AppTextField(
                             value = newTitle,
                             onValueChange = { newTitle = it },
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text("New playlist title") },
-                            singleLine = true
+                            placeholder = "New playlist title"
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
@@ -216,18 +217,18 @@ fun EditPlaylistDialog(
         title = { Text("Edit playlist") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
+                AppTextField(
                     value = title,
                     onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Title") },
-                    singleLine = true
+                    placeholder = "Title"
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = description,
                     onValueChange = { description = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Description") },
+                    placeholder = "Description",
+                    singleLine = false,
                     minLines = 2
                 )
                 Text("Privacy", style = MaterialTheme.typography.labelLarge)
@@ -258,12 +259,11 @@ fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("New playlist") },
         text = {
-            OutlinedTextField(
+            AppTextField(
                 value = title,
                 onValueChange = { title = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Playlist title") },
-                singleLine = true
+                placeholder = "Playlist title"
             )
         },
         confirmButton = {
@@ -527,12 +527,12 @@ fun ProxySettingsSection() {
                 }
             }
             if (mode == "custom") {
-                OutlinedTextField(
+                AppTextField(
                     value = url,
                     onValueChange = { url = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("http://127.0.0.1:8080 or socks5://user:pass@host:1080") },
-                    singleLine = true
+                    placeholder = "http://127.0.0.1:8080 or socks5://user:pass@host:1080",
+                    leadingIcon = Icons.Default.Link
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -619,7 +619,7 @@ fun ContentLanguageSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             ExposedDropdownMenuBox(expanded = expandedLang, onExpandedChange = { expandedLang = it }) {
-                OutlinedTextField(
+                AppTextField(
                     value = languages.firstOrNull { it.first == hl }?.second ?: hl,
                     onValueChange = {},
                     readOnly = true,
@@ -639,7 +639,7 @@ fun ContentLanguageSection() {
                 }
             }
             ExposedDropdownMenuBox(expanded = expandedCountry, onExpandedChange = { expandedCountry = it }) {
-                OutlinedTextField(
+                AppTextField(
                     value = countries.firstOrNull { it.first == gl }?.second ?: gl,
                     onValueChange = {},
                     readOnly = true,
@@ -813,19 +813,19 @@ fun ListenBrainzSection() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = token,
                     onValueChange = { token = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("User token") },
-                    singleLine = true
+                    placeholder = "User token",
+                    leadingIcon = Icons.Default.VpnKey
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = serverInput,
                     onValueChange = { serverInput = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Server (optional)") },
-                    singleLine = true
+                    placeholder = "Server (optional)",
+                    leadingIcon = Icons.Default.Link
                 )
                 Button(
                     enabled = !busy && token.isNotBlank(),
