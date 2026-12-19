@@ -1,0 +1,30 @@
+# Rust
+/target/
+**/target/
+tools/uniffi-bindgen/Cargo.lock
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+.android/
+
+# Built native library (rebuild with cargo-ndk, see README) and APK/AAB outputs
+android/app/src/main/jniLibs/**/*.so
+*.apk
+*.aab
+/dist/
+
+# Signing material (never commit keys)
+/release.keystore
+android/release.keystore
+keystore.properties
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
