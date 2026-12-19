@@ -453,7 +453,7 @@ impl Transfer {
 
     /// Read the Spotify playlist again and add what's new. Runs on its own, beside
     /// whatever is playing; the link's row shows how it went.
-    pub fn check_link(self: &Arc<Self>, rt: &crate::backend::Backend, key: &str) {
+    pub fn check_link(self: &Arc<Self>, rt: &crate::transfer::TransferRuntime, key: &str) {
         let (this, api, key) = (self.clone(), rt.api(), key.to_owned());
         rt.spawn(async move { this.run_check(&api, &key, false).await });
     }
@@ -509,7 +509,7 @@ impl Transfer {
 
     /// Start checking the links on their own (see [`Auto`]). Once; the first check waits
     /// ten seconds so it doesn't compete with the app starting up.
-    pub fn ensure_schedule(self: &Arc<Self>, rt: &crate::backend::Backend) {
+    pub fn ensure_schedule(self: &Arc<Self>, rt: &crate::transfer::TransferRuntime) {
         if self.scheduled.swap(true, Ordering::Relaxed) {
             return;
         }
@@ -683,7 +683,7 @@ impl Transfer {
 
     /// Go through a link's doubtful songs in the transfer's review; the ones picked are
     /// added to its playlist.
-    pub fn review_link(self: &Arc<Self>, rt: &crate::backend::Backend, key: &str) {
+    pub fn review_link(self: &Arc<Self>, rt: &crate::transfer::TransferRuntime, key: &str) {
         let Some(link) = self.link(key) else { return };
         if self.checking().is_some() || !self.own_link(&link, &rt.api()) {
             return;

@@ -1,10 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Vinyl record with a play button at its label: the launcher mark. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Groove -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,33 a21,21 0 1,1 -0.1,0"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.55" />
+    <!-- Label disc -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M38,28 L84,54 L38,80 Z" />
+        android:pathData="M54,44.5 a9.5,9.5 0 1,1 -0.1,0 Z" />
+    <!-- Outer rim -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,24 a30,30 0 1,1 -0.1,0"
+        android:strokeWidth="4.5"
+        android:strokeColor="#FFFFFF" />
+    <!-- Rim highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,35 A30,30 0 0,1 49,25"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFFFF" />
+    <!-- Play cut into the label -->
+    <path
+        android:fillColor="#FF0033"
+        android:pathData="M50.5,47.5 L50.5,60.5 L62,54 Z" />
 </vector>

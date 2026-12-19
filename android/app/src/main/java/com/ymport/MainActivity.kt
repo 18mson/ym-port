@@ -35,6 +35,8 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -137,6 +139,75 @@ import uniffi.ytm_core.startStreamProxy
 import uniffi.ytm_core.searchTracks
 import uniffi.ytm_core.signInWithCookie
 import uniffi.ytm_core.signOut
+import uniffi.ytm_core.createPlaylist
+import uniffi.ytm_core.editPlaylist
+import uniffi.ytm_core.deletePlaylist
+import uniffi.ytm_core.addToPlaylist
+import uniffi.ytm_core.playlistsContaining
+import uniffi.ytm_core.removeFromPlaylist
+import uniffi.ytm_core.moveInPlaylist
+import uniffi.ytm_core.fetchSuggestions
+import uniffi.ytm_core.forgetSuggestion
+import uniffi.ytm_core.searchInScope
+import uniffi.ytm_core.fetchCharts
+import uniffi.ytm_core.fetchNewAlbums
+import uniffi.ytm_core.setPodcastsEnabled
+import uniffi.ytm_core.fetchChannels
+import uniffi.ytm_core.switchChannel
+import uniffi.ytm_core.clearCustomLyrics
+import uniffi.ytm_core.resolveLink
+import uniffi.ytm_core.exportPlaylist
+import uniffi.ytm_core.proxySetting
+import uniffi.ytm_core.setProxy
+import uniffi.ytm_core.setRestrictedMode
+import uniffi.ytm_core.contentLocale
+import uniffi.ytm_core.setContentLocale
+import uniffi.ytm_core.contentLanguages
+import uniffi.ytm_core.contentCountries
+import uniffi.ytm_core.listenbrainzConnect
+import uniffi.ytm_core.listenbrainzStatus
+import uniffi.ytm_core.listenbrainzDisconnect
+import uniffi.ytm_core.scrobbleNowPlaying
+import uniffi.ytm_core.scrobbleListen
+import uniffi.ytm_core.fetchPlaylistSorts
+import uniffi.ytm_core.applyPlaylistSort
+import uniffi.ytm_core.setPlaylistCover
+import uniffi.ytm_core.removePlaylistCover
+import uniffi.ytm_core.uploadAudioFile
+import uniffi.ytm_core.deleteUpload
+import uniffi.ytm_core.performCommentAction
+import uniffi.ytm_core.fetchCollaboration
+import uniffi.ytm_core.setCollaboration
+import uniffi.ytm_core.speedDialState
+import uniffi.ytm_core.setSpeedDial
+import uniffi.ytm_core.recognizeAudio
+import uniffi.ytm_core.fetchArtistDetail
+import uniffi.ytm_core.jamCreateRoom
+import uniffi.ytm_core.jamJoinRoom
+import uniffi.ytm_core.jamPoll
+import uniffi.ytm_core.jamSendState
+import uniffi.ytm_core.jamSetControl
+import uniffi.ytm_core.jamClearRequests
+import uniffi.ytm_core.jamLeave
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.common.PlaybackParameters
+import android.view.WindowManager
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
@@ -147,6 +218,13 @@ private const val PLAYER_TAG = "ymport-player"
 
 class MainActivity : ComponentActivity() {
     private var deepLinkVideoId by mutableStateOf<String?>(null)
+    // The whole pasted/opened link (song, album, playlist, artist, channel);
+    // the old video-only path is kept as the fast case inside the app.
+    private var deepLinkUrl by mutableStateOf<String?>(null)
+    private var themeMode by mutableStateOf("dark")
+    private var accentHex by mutableStateOf("#FF0033")
+    private var themeId by mutableStateOf("")
+    private var themePalettes: List<AppThemePalette> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -158,12 +236,34 @@ class MainActivity : ComponentActivity() {
         ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        themeMode = prefs.getString("theme_mode", "dark") ?: "dark"
+        accentHex = prefs.getString("accent", "#FF0033") ?: "#FF0033"
+        themeId = prefs.getString("theme_id", "") ?: ""
+        themePalettes = loadAppThemes(this)
         deepLinkVideoId = extractVideoId(intent)
+        deepLinkUrl = extractLink(intent)
         setContent {
-            YtmPortTheme {
+            val activePalette = themePalettes.firstOrNull { it.id == themeId }
+            YtmPortTheme(themeMode, accentHex, activePalette) {
                 YtmPortApp(
                     deepLinkVideoId = deepLinkVideoId,
-                    onDeepLinkHandled = { deepLinkVideoId = null }
+                    deepLinkUrl = deepLinkUrl,
+                    onDeepLinkHandled = { deepLinkVideoId = null; deepLinkUrl = null },
+                    themeMode = themeMode,
+                    accentHex = accentHex,
+                    onThemeChange = { mode, accent ->
+                        themeMode = mode
+                        accentHex = accent
+                        themeId = ""
+                        prefs.edit().putString("theme_mode", mode).putString("accent", accent).putString("theme_id", "").apply()
+                    },
+                    themeId = themeId,
+                    themeOptions = themePalettes.map { it.id to it.name },
+                    onThemeIdChange = { id ->
+                        themeId = id
+                        prefs.edit().putString("theme_id", id).apply()
+                    }
                 )
             }
         }
@@ -173,6 +273,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         deepLinkVideoId = extractVideoId(intent)
+        deepLinkUrl = extractLink(intent)
     }
 
     private fun extractVideoId(intent: Intent?): String? {
@@ -180,28 +281,148 @@ class MainActivity : ComponentActivity() {
         return uri.getQueryParameter("v")
             ?: uri.lastPathSegment?.takeIf { uri.host == "youtu.be" }
     }
+
+    /** The full link: a VIEW intent's data, or a shared text containing one. */
+    private fun extractLink(intent: Intent?): String? {
+        intent ?: return null
+        intent.data?.toString()?.let { return it }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return null
+        return text.split(Regex("\\s+")).firstOrNull { it.startsWith("http") }
+    }
+}
+
+/** Accent choices for Settings › Appearance (hex ARGB). */
+val ACCENTS = listOf(
+    "#FF0033" to "Crimson",
+    "#2979FF" to "Blue",
+    "#00C853" to "Green",
+    "#AA00FF" to "Purple",
+    "#FF6D00" to "Orange",
+    "#FF4081" to "Pink",
+    "#00BFA5" to "Teal"
+)
+
+fun accentColor(hex: String): Color = try {
+    Color(android.graphics.Color.parseColor(hex))
+} catch (e: Exception) {
+    Color(0xFFFF0033)
+}
+
+/** One upstream theme preset reduced to the colours Compose can use. */
+data class AppThemePalette(
+    val id: String,
+    val name: String,
+    val primary: Color,
+    val background: Color,
+    val surface: Color,
+    val onBackground: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color
+)
+
+private fun blendColor(a: Color, b: Color, frac: Float): Color = Color(
+    red = a.red + (b.red - a.red) * frac,
+    green = a.green + (b.green - a.green) * frac,
+    blue = a.blue + (b.blue - a.blue) * frac,
+    alpha = 1f
+)
+
+/**
+ * The desktop's 30 theme presets (the preset JSON files, copied
+ * into `assets/themes/`): read their accent, solid background and text
+ * colours. The full preset system (shaders, fonts, glass) is desktop-only;
+ * on Android a theme restyles the dark palette, light mode stays standard.
+ */
+fun loadAppThemes(context: Context): List<AppThemePalette> {
+    val out = mutableListOf<AppThemePalette>()
+    try {
+        val files = context.assets.list("themes")?.filter { it.endsWith(".json") }?.sorted() ?: emptyList()
+        for (file in files) {
+            try {
+                val json = org.json.JSONObject(
+                    context.assets.open("themes/$file").bufferedReader().use { it.readText() }
+                )
+                val id = json.optString("id").ifBlank { file.removeSuffix(".json") }
+                val name = json.optString("name").ifBlank { id }
+                val accentRaw = json.optString("accent")
+                val primary = if (accentRaw.startsWith("#")) accentColor(accentRaw) else Color(0xFFFF0033)
+                val bgRaw = json.optJSONObject("background")?.optString("solid").orEmpty()
+                val background = if (bgRaw.startsWith("#")) accentColor(bgRaw) else Color(0xFF030303)
+                val app = json.optJSONObject("app") ?: org.json.JSONObject()
+                val surfaceRaw = app.optString("menu_color").ifBlank { app.optJSONObject("search_look")?.optString("color").orEmpty() }
+                val surface = if (surfaceRaw.startsWith("#")) accentColor(surfaceRaw)
+                else blendColor(background, Color.White, 0.09f)
+                val onBgRaw = app.optString("text_color")
+                val onBackground = if (onBgRaw.startsWith("#")) accentColor(onBgRaw) else Color.White
+                val dimRaw = app.optString("text_dim")
+                val onDim = if (dimRaw.startsWith("#")) accentColor(dimRaw) else Color(0xFFAAAAAA)
+                out += AppThemePalette(id, name, primary, background, surface, onBackground, onBackground, onDim)
+            } catch (e: Exception) { }
+        }
+    } catch (e: Exception) { }
+    return out
 }
 
 @Composable
-fun YtmPortTheme(content: @Composable () -> Unit) {
-    val darkColors = darkColorScheme(
-        primary = Color(0xFFFF0033),
-        background = Color(0xFF030303),
-        surface = Color(0xFF121212),
-        surfaceVariant = Color(0xFF212121),
-        onPrimary = Color.White,
-        onBackground = Color.White,
-        onSurface = Color.White,
-        onSurfaceVariant = Color(0xFFAAAAAA),
-        error = Color(0xFFFF6B6B)
-    )
-    MaterialTheme(colorScheme = darkColors, content = content)
+fun YtmPortTheme(
+    themeMode: String = "dark",
+    accentHex: String = "#FF0033",
+    palette: AppThemePalette? = null,
+    content: @Composable () -> Unit
+) {
+    val accent = accentColor(accentHex)
+    val dark = when (themeMode) {
+        "light" -> false
+        "system" -> isSystemInDarkTheme()
+        else -> true
+    }
+    val scheme = if (dark) {
+        if (palette != null) {
+            darkColorScheme(
+                primary = palette.primary,
+                background = palette.background,
+                surface = palette.surface,
+                surfaceVariant = blendColor(palette.surface, Color.White, 0.08f),
+                onPrimary = Color.White,
+                onBackground = palette.onBackground,
+                onSurface = palette.onSurface,
+                onSurfaceVariant = palette.onSurfaceVariant,
+                error = Color(0xFFFF6B6B)
+            )
+        } else {
+            darkColorScheme(
+                primary = accent,
+                background = Color(0xFF030303),
+                surface = Color(0xFF121212),
+                surfaceVariant = Color(0xFF212121),
+                onPrimary = Color.White,
+                onBackground = Color.White,
+                onSurface = Color.White,
+                onSurfaceVariant = Color(0xFFAAAAAA),
+                error = Color(0xFFFF6B6B)
+            )
+        }
+    } else {
+        lightColorScheme(
+            primary = accent,
+            background = Color(0xFFFAFAFA),
+            surface = Color.White,
+            surfaceVariant = Color(0xFFE8E8E8),
+            onPrimary = Color.White,
+            onBackground = Color(0xFF121212),
+            onSurface = Color(0xFF121212),
+            onSurfaceVariant = Color(0xFF5A5A5A),
+            error = Color(0xFFB3261E)
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 enum class Tab(val label: String) {
     Home("Home"),
     Search("Search"),
     Library("Library"),
+    Jam("Jam"),
     Settings("Settings")
 }
 
@@ -214,11 +435,76 @@ data class TrackItem(
     val album: String = "",
     val localUri: String? = null,
     val artistId: String = "",
-    val albumId: String = ""
+    val albumId: String = "",
+    val explicit: Boolean = false,
+    /** Playlist entry id (`setVideoId`) when the row came from a playlist. */
+    val setId: String = "",
+    /** Delete-upload entity id when this is one of the account's uploads. */
+    val uploadEntity: String = ""
 )
 
 fun uniffi.ytm_core.CoreTrack.toItem() =
-    TrackItem(id, title, artist, duration, thumbUrl, album, artistId = artistId, albumId = albumId)
+    TrackItem(id, title, artist, duration, thumbUrl, album, artistId = artistId, albumId = albumId, explicit = explicit, setId = setId, uploadEntity = uploadEntity)
+
+/** Drop explicit songs when the user turned that on (Settings › Playback). */
+fun List<TrackItem>.hideExplicitTracks(hide: Boolean): List<TrackItem> =
+    if (hide) filter { !it.explicit } else this
+
+/** The display name behind a picked document URI, for uploads/covers. */
+fun queryDisplayName(context: Context, uri: Uri): String? {
+    try {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) return cursor.getString(idx)
+            }
+        }
+    } catch (e: Exception) { }
+    return uri.lastPathSegment
+}
+
+/** One Speed-dial (Listen again) pin as shown on Home. */
+data class SpeedDialPin(val kind: String, val id: String, val title: String, val thumbUrl: String = "")
+
+/**
+ * Speed-dial pins, kept locally (the core only knows a pin toggle for items
+ * its Listen again cards carried this run; the pin/unpin call is still made
+ * best-effort so the account follows when it can).
+ */
+object SpeedDialPins {
+    private const val KEY = "speed_dial_pins"
+
+    fun load(context: Context): List<SpeedDialPin> {
+        val raw = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(KEY, "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                SpeedDialPin(o.optString("kind"), o.optString("id"), o.optString("title"), o.optString("thumb"))
+            }.filter { it.id.isNotBlank() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun isPinned(context: Context, kind: String, id: String): Boolean =
+        load(context).any { it.kind == kind && it.id == id }
+
+    /** Toggles the pin; returns the new pinned state. */
+    fun toggle(context: Context, pin: SpeedDialPin): Boolean {
+        val pins = load(context).toMutableList()
+        val existing = pins.firstOrNull { it.kind == pin.kind && it.id == pin.id }
+        val nowPinned = existing == null
+        if (nowPinned) pins.add(pin) else pins.remove(existing)
+        val arr = org.json.JSONArray()
+        pins.forEach {
+            arr.put(org.json.JSONObject().put("kind", it.kind).put("id", it.id).put("title", it.title).put("thumb", it.thumbUrl))
+        }
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+        return nowPinned
+    }
+}
 
 private fun fmtMs(ms: Long): String {
     if (ms <= 0) return "0:00"
@@ -310,7 +596,14 @@ fun AsyncThumb(url: String, modifier: Modifier = Modifier) {
 @Composable
 fun YtmPortApp(
     deepLinkVideoId: String? = null,
-    onDeepLinkHandled: () -> Unit = {}
+    deepLinkUrl: String? = null,
+    onDeepLinkHandled: () -> Unit = {},
+    themeMode: String = "dark",
+    accentHex: String = "#FF0033",
+    onThemeChange: (String, String) -> Unit = { _, _ -> },
+    themeId: String = "",
+    themeOptions: List<Pair<String, String>> = emptyList(),
+    onThemeIdChange: (String) -> Unit = {}
 ) {
     var currentTab by remember { mutableStateOf(Tab.Home) }
     val context = LocalContext.current
@@ -319,7 +612,9 @@ fun YtmPortApp(
     val queueState = remember { mutableStateOf<List<TrackItem>>(emptyList()) }
     val indexState = remember { mutableIntStateOf(-1) }
     val currentTrackState = remember {
-        mutableStateOf(TrackItem("demo", "Welcome to ym-port", "YouTube Music Native", "3:45"))
+        // No track until the user plays one: the mini player stays hidden
+        // while there is nothing to show (it is not seeded with a demo song).
+        mutableStateOf(TrackItem("", "", "", ""))
     }
     val isPlayingState = remember { mutableStateOf(false) }
     val isBufferingState = remember { mutableStateOf(false) }
@@ -344,6 +639,84 @@ fun YtmPortApp(
     val qualityState = remember {
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         mutableStateOf(prefs.getString("quality", "aac") ?: "aac")
+    }
+
+    // Playback extras ported from the desktop: autoplay (song radio when the
+    // queue runs out), a sleep timer, playback speed, keep-screen-on, hiding
+    // explicit songs and the podcasts library toggle. All persisted here and
+    // re-applied to the core at launch.
+    val autoplayState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("autoplay", false))
+    }
+    val keepScreenOnState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("keep_screen_on", false))
+    }
+    val hideExplicitState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("hide_explicit", false))
+    }
+    val restrictedState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("restricted", false))
+    }
+    val podcastsState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("podcasts", false))
+    }
+    val speedState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableFloatStateOf(prefs.getFloat("speed", 1f))
+    }
+    // Transpose in semitones (-12..+12), applied as the pitch multiplier.
+    val transposeState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableFloatStateOf(prefs.getFloat("transpose", 0f))
+    }
+    // Smart shuffle: keep mixing songs like the current one into the queue.
+    val smartShuffleState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("smart_shuffle", false))
+    }
+    val smartShuffledForState = remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Listen Together: the Rust room snapshot (JSON) this session polls.
+    val jamActiveState = remember { mutableStateOf(false) }
+    val jamIsHostState = remember { mutableStateOf(false) }
+    val jamSnapshotState = remember { mutableStateOf("") }
+    val jamCodeState = remember { mutableStateOf("") }
+    val jamAppliedSeqState = remember { mutableStateOf<Set<Long>>(emptySet()) }
+    // Gapless: build one timeline for the rest of the queue in playAt.
+    val gaplessState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("gapless", false))
+    }
+    val gaplessActiveState = remember { mutableStateOf(false) }
+    val timelineBaseState = remember { mutableIntStateOf(0) }
+    // Animated cover background on the player.
+    val animBgState = remember {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        mutableStateOf(prefs.getBoolean("anim_bg", true))
+    }
+    // Sleep timer: wall-clock deadline ms (0 = off), or pauses at track end.
+    val sleepDeadlineState = remember { mutableLongStateOf(0L) }
+    val sleepEndOfTrackState = remember { mutableStateOf(false) }
+    val autoplayTriedState = remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    setRestrictedMode(restrictedState.value)
+                    setPodcastsEnabled(podcastsState.value)
+                }
+            } catch (e: Exception) { }
+        }
+        onDispose { }
+    }
+
+    fun persistSetting(key: String, value: Boolean) {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean(key, value).apply()
     }
 
     DisposableEffect(context) {
@@ -387,7 +760,7 @@ fun YtmPortApp(
             // Flush the previous track's watchtime before switching away.
             val prevId = currentTrackState.value.id
             val prevPos = controllerState.value?.currentPosition ?: 0L
-            if (prevId != "demo" && accountLabelState.value.isNotBlank()) {
+            if (prevId.isNotBlank() && accountLabelState.value.isNotBlank()) {
                 scope.launch {
                     try { withContext(Dispatchers.IO) { reportWatchtimeNow(prevId, prevPos / 1000.0, true) } } catch (e: Exception) { }
                 }
@@ -417,6 +790,7 @@ fun YtmPortApp(
                         .apply { if (artwork != null) setArtworkUri(artwork) }
                         .build()
 
+                    gaplessActiveState.value = false
                     if (track.localUri != null) {
                         controller.setMediaItem(
                             MediaItem.Builder()
@@ -427,6 +801,64 @@ fun YtmPortApp(
                         )
                         controller.prepare()
                         controller.play()
+                        return@launch
+                    }
+
+                    if (gaplessState.value) {
+                        // One timeline for the rest of the queue: registering
+                        // each loopback proxy URL is instant (resolution is
+                        // lazy), so the player can roll straight into the next
+                        // song with no gap. Manual next/prev rebuild from the
+                        // new index, which keeps that true after jumps too.
+                        resolvingState.value = true
+                        val items = withContext(Dispatchers.IO) {
+                            val built = mutableListOf<MediaItem>()
+                            val q = queueState.value
+                            for (i in index until q.size) {
+                                val t = q[i]
+                                val art = t.thumbUrl.takeIf { it.isNotBlank() }?.let {
+                                    try { Uri.parse(it) } catch (e: Exception) { null }
+                                }
+                                val meta = MediaMetadata.Builder()
+                                    .setTitle(t.title)
+                                    .setArtist(t.artist)
+                                    .apply { if (t.album.isNotBlank()) setAlbumTitle(t.album) }
+                                    .apply { if (art != null) setArtworkUri(art) }
+                                    .build()
+                                if (t.localUri != null) {
+                                    built += MediaItem.Builder()
+                                        .setMediaId(t.id)
+                                        .setUri(Uri.parse(t.localUri))
+                                        .setMediaMetadata(meta)
+                                        .build()
+                                } else {
+                                    val url = if (useHls) startHlsProxy(t.id)
+                                    else startStreamProxy(t.id, qualityState.value)
+                                    if (url.isBlank()) {
+                                        if (i == index) return@withContext emptyList<MediaItem>()
+                                        continue
+                                    }
+                                    built += MediaItem.Builder()
+                                        .setMediaId(t.id)
+                                        .setUri(Uri.parse(url))
+                                        .apply { if (useHls) setMimeType("application/x-mpegURL") }
+                                        .setMediaMetadata(meta)
+                                        .build()
+                                }
+                            }
+                            built
+                        }
+                        resolvingState.value = false
+                        if (items.isEmpty()) {
+                            errorState.value = "Couldn't play \"${track.title}\": no stream available"
+                            return@launch
+                        }
+                        timelineBaseState.value = index
+                        gaplessActiveState.value = true
+                        controller.setMediaItems(items, 0, 0L)
+                        controller.prepare()
+                        controller.play()
+                        Log.i(PLAYER_TAG, "playing ${track.id} (${track.title}) gapless from index $index (${items.size} items)")
                         return@launch
                     }
 
@@ -481,10 +913,46 @@ fun YtmPortApp(
                 if (isPlaying) retriedIdState.value = null
             }
 
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (!gaplessActiveState.value) return
+                val pos = controller?.currentMediaItemIndex ?: return
+                val qi = timelineBaseState.value + pos
+                val t = queueState.value.getOrNull(qi) ?: return
+                indexState.value = qi
+                currentTrackState.value = t
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 isBufferingState.value = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) {
-                    nextIndex(fromAutoAdvance = true)?.let { playAt(it, true) }
+                    // Sleep timer set to "end of track" stops here instead of advancing.
+                    if (sleepEndOfTrackState.value) {
+                        sleepEndOfTrackState.value = false
+                        return
+                    }
+                    val next = nextIndex(fromAutoAdvance = true)
+                    if (next != null) {
+                        playAt(next, true)
+                    } else if (autoplayState.value) {
+                        // Queue ran out: continue with song radio, once per track.
+                        val seed = currentTrackState.value
+                        if (seed.localUri == null && autoplayTriedState.value != seed.id) {
+                            autoplayTriedState.value = seed.id
+                            scope.launch {
+                                try {
+                                    val page = withContext(Dispatchers.IO) { fetchRadio(seed.id) }
+                                    val more = page.tracks.map { it.toItem() }.hideExplicitTracks(hideExplicitState.value)
+                                    if (more.isNotEmpty()) {
+                                        val at = queueState.value.size
+                                        queueState.value = queueState.value + more
+                                        playAt(at, true)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) { }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -528,22 +996,125 @@ fun YtmPortApp(
         onDispose { controller?.removeListener(listener) }
     }
 
-    LaunchedEffect(deepLinkVideoId) {
-        val id = deepLinkVideoId ?: return@LaunchedEffect
+    LaunchedEffect(deepLinkUrl, deepLinkVideoId) {
+        val url = deepLinkUrl ?: deepLinkVideoId?.let { "https://music.youtube.com/watch?v=$it" }
+            ?: return@LaunchedEffect
         onDeepLinkHandled()
         try {
-            val page = withContext(Dispatchers.IO) { fetchTrack(id) }
-            val item = page.tracks.firstOrNull()?.toItem()
-            if (item != null) {
-                queueState.value = listOf(item)
-                playAt(0, true)
-            } else {
-                errorState.value = page.error.takeIf { it.isNotBlank() } ?: "Track not found"
+            val resolved = withContext(Dispatchers.IO) { resolveLink(url) }
+            when (resolved.kind) {
+                "song" -> {
+                    val page = withContext(Dispatchers.IO) { fetchTrack(resolved.id) }
+                    val item = page.tracks.firstOrNull()?.toItem()
+                    if (item != null) {
+                        queueState.value = listOf(item)
+                        playAt(0, true)
+                    } else {
+                        errorState.value = page.error.takeIf { it.isNotBlank() } ?: "Track not found"
+                    }
+                }
+                "album", "playlist", "artist" -> {
+                    val label = when (resolved.kind) {
+                        "album" -> "Album"
+                        "artist" -> "Artist"
+                        else -> "Playlist"
+                    }
+                    overlayCollection = Triple(label, resolved.id, resolved.kind)
+                }
+                else -> {
+                    // Fall back to the old video-id-only path.
+                    val id = resolved.id.takeIf { it.isNotBlank() } ?: deepLinkVideoId
+                    if (id != null) {
+                        val page = withContext(Dispatchers.IO) { fetchTrack(id) }
+                        val item = page.tracks.firstOrNull()?.toItem()
+                        if (item != null) {
+                            queueState.value = listOf(item)
+                            playAt(0, true)
+                        } else {
+                            errorState.value = resolved.error.ifBlank { page.error }.takeIf { it.isNotBlank() } ?: "Track not found"
+                        }
+                    } else {
+                        errorState.value = resolved.error.takeIf { it.isNotBlank() } ?: "Link not recognised"
+                    }
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             errorState.value = "Couldn't open link: ${e.message}"
+        }
+    }
+
+    // Sleep timer deadline and playback speed, applied live.
+    LaunchedEffect(sleepDeadlineState.value) {
+        val deadline = sleepDeadlineState.value
+        if (deadline > 0L) {
+            delay((deadline - System.currentTimeMillis()).coerceAtLeast(0L))
+            if (sleepDeadlineState.value == deadline) {
+                sleepDeadlineState.value = 0L
+                controllerState.value?.pause()
+            }
+        }
+    }
+    LaunchedEffect(speedState.value, transposeState.value, controllerState.value) {
+        try {
+            // Pitch multiplier for the transpose, record-style: at 1x speed a
+            // semitone shift stays purely pitch, like the desktop's transpose.
+            val pitch = Math.pow(2.0, transposeState.value / 12.0).toFloat()
+            controllerState.value?.setPlaybackParameters(
+                PlaybackParameters(speedState.value, pitch)
+            )
+        } catch (e: Exception) { }
+    }
+    // Smart shuffle: when it is on (and plain shuffle too, so picks are
+    // varied), seed a few songs like the current one after it in the queue —
+    // once per seed song. Insertion is right after the current index so the
+    // mixes arrive soon; duplicates of what's queued are skipped.
+    LaunchedEffect(currentTrackState.value.id, smartShuffleState.value) {
+        val seed = currentTrackState.value
+        if (!smartShuffleState.value || seed.localUri != null || seed.id.isBlank()) return@LaunchedEffect
+        if (smartShuffledForState.value.contains(seed.id)) return@LaunchedEffect
+        smartShuffledForState.value = smartShuffledForState.value + seed.id
+        try {
+            val page = withContext(Dispatchers.IO) { fetchRadio(seed.id) }
+            val existing = queueState.value.map { it.id }.toSet()
+            val fresh = page.tracks.map { it.toItem() }
+                .hideExplicitTracks(hideExplicitState.value)
+                .filter { !existing.contains(it.id) }
+                .take(8)
+            if (fresh.isNotEmpty()) {
+                val at = (indexState.value + 1).coerceIn(0, queueState.value.size)
+                val q = queueState.value.toMutableList()
+                q.addAll(at, fresh)
+                queueState.value = q
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) { }
+    }
+    // Keep the screen on while the full player is up and music is playing.
+    LaunchedEffect(showPlayerState.value, isPlayingState.value, keepScreenOnState.value) {
+        val window = (context as? ComponentActivity)?.window ?: return@LaunchedEffect
+        if (keepScreenOnState.value && showPlayerState.value && isPlayingState.value) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    // ListenBrainz "playing now" when a track starts (the listen itself is
+    // sent by the player screen at the half-length / four-minute mark).
+    LaunchedEffect(currentTrackState.value.id) {
+        val t = currentTrackState.value
+        if (t.localUri == null && t.id.isNotBlank()) {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (listenbrainzStatus().user.isNotBlank()) {
+                        scrobbleNowPlaying(t.id, t.title, t.artist, t.album, parseDurationSecs(t.duration))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { }
         }
     }
 
@@ -569,6 +1140,155 @@ fun YtmPortApp(
         repeatModeState.value = next
         controllerState.value?.repeatMode =
             if (next == 2) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    /** Swipe-closing the mini player stops the song and clears the queue. */
+    fun stopPlaybackAndClearQueue() {
+        val prevId = currentTrackState.value.id
+        val prevPos = controllerState.value?.currentPosition ?: 0L
+        if (prevId.isNotBlank() && accountLabelState.value.isNotBlank()) {
+            scope.launch {
+                try { withContext(Dispatchers.IO) { reportWatchtimeNow(prevId, prevPos / 1000.0, true) } } catch (e: Exception) { }
+            }
+        }
+        playJobState.value?.cancel()
+        sleepDeadlineState.value = 0L
+        sleepEndOfTrackState.value = false
+        gaplessActiveState.value = false
+        try { controllerState.value?.stop() } catch (e: Exception) { }
+        try { controllerState.value?.clearMediaItems() } catch (e: Exception) { }
+        if (jamActiveState.value) {
+            jamActiveState.value = false
+            jamCodeState.value = ""
+            scope.launch { try { withContext(Dispatchers.IO) { jamLeave() } } catch (e: Exception) { } }
+        }
+        queueState.value = emptyList()
+        indexState.value = -1
+        currentTrackState.value = TrackItem("", "", "", "")
+        isPlayingState.value = false
+        isBufferingState.value = false
+        resolvingState.value = false
+        errorState.value = null
+        showPlayerState.value = false
+    }
+
+    // Listen Together polling: drain the room snapshot, apply guest requests
+    // as host, follow the host's queue/playback as guest.
+    LaunchedEffect(jamActiveState.value) {
+        if (!jamActiveState.value) return@LaunchedEffect
+        while (true) {
+            val snap = try {
+                withContext(Dispatchers.IO) { jamPoll() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ""
+            }
+            if (snap.isNotBlank()) {
+                jamSnapshotState.value = snap
+                try {
+                    val root = org.json.JSONObject(snap)
+                    val isHost = root.optBoolean("isHost", false) && root.optString("you").isNotBlank()
+                    jamIsHostState.value = isHost
+                    if (isHost) {
+                        val reqs = root.optJSONArray("requests") ?: org.json.JSONArray()
+                        var applied = jamAppliedSeqState.value
+                        var appliedAny = false
+                        for (i in 0 until reqs.length()) {
+                            val req = reqs.optJSONObject(i) ?: continue
+                            val seq = req.optLong("seq")
+                            if (applied.contains(seq)) continue
+                            applied = applied + seq
+                            appliedAny = true
+                            val cmd = req.optJSONObject("cmd") ?: continue
+                            when (cmd.optString("k")) {
+                                "add" -> {
+                                    val t = trackItemFromJson(cmd.optJSONObject("track") ?: org.json.JSONObject())
+                                    if (t.id.isNotBlank()) queueState.value = queueState.value + t
+                                }
+                                "next" -> {
+                                    val t = trackItemFromJson(cmd.optJSONObject("track") ?: org.json.JSONObject())
+                                    if (t.id.isNotBlank()) {
+                                        val at = (indexState.value + 1).coerceIn(0, queueState.value.size)
+                                        val q = queueState.value.toMutableList()
+                                        q.add(at, t)
+                                        queueState.value = q
+                                        if (cmd.optBoolean("now", false)) playAt(at, true)
+                                    }
+                                }
+                                "toggle" -> togglePlayPause()
+                                "skip" -> nextIndex(fromAutoAdvance = false)?.let { playAt(it, true) }
+                                "prev" -> if (indexState.value > 0) playAt(indexState.value - 1, true)
+                                "seek" -> controllerState.value?.seekTo(cmd.optLong("pos"))
+                                "jump" -> {
+                                    val idx = cmd.optInt("index")
+                                    if (idx in queueState.value.indices) playAt(idx, true)
+                                }
+                            }
+                        }
+                        if (appliedAny) {
+                            jamAppliedSeqState.value = applied
+                            scope.launch { try { withContext(Dispatchers.IO) { jamClearRequests() } } catch (e: Exception) { } }
+                        }
+                    } else if (root.optBoolean("connected", false)) {
+                        val st = root.optJSONObject("state")
+                        val qarr = st?.optJSONArray("queue")
+                        if (st != null && qarr != null && qarr.length() > 0) {
+                            val items = (0 until qarr.length()).mapNotNull { qarr.optJSONObject(it) }
+                                .map { trackItemFromJson(it) }
+                                .filter { it.id.isNotBlank() }
+                            if (items.isNotEmpty()) {
+                                val idx = st.optInt("index").coerceIn(0, items.lastIndex)
+                                val sameQueue = queueState.value.map { it.id } == items.map { it.id }
+                                if (!sameQueue || currentTrackState.value.id != items[idx].id) {
+                                    queueState.value = items
+                                    playAt(idx, true)
+                                } else {
+                                    val ctrl = controllerState.value
+                                    if (ctrl != null && indexState.value == idx) {
+                                        val eff = st.optLong("posMs")
+                                        if (kotlin.math.abs(eff - ctrl.currentPosition) > 3000L) ctrl.seekTo(eff)
+                                        val shouldPlay = st.optBoolean("playing", false)
+                                        if (shouldPlay && !ctrl.isPlaying) ctrl.play()
+                                        else if (!shouldPlay && ctrl.isPlaying) ctrl.pause()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) { }
+            }
+            delay(700)
+        }
+    }
+
+    // Host publishing: the room queue and playback, once a second.
+    LaunchedEffect(jamActiveState.value, jamIsHostState.value) {
+        if (!jamActiveState.value || !jamIsHostState.value) return@LaunchedEffect
+        while (true) {
+            try {
+                val ctrl = controllerState.value
+                val q = queueState.value
+                val idx = indexState.value.coerceIn(0, maxOf(q.lastIndex, 0))
+                val state = org.json.JSONObject()
+                    .put("queue", org.json.JSONArray().apply { q.forEach { put(trackItemToJson(it)) } })
+                    .put("index", idx)
+                    .put("vid", q.getOrNull(idx)?.id ?: "")
+                    .put("pos", ctrl?.currentPosition?.coerceAtLeast(0L) ?: 0L)
+                    .put("playing", isPlayingState.value)
+                    .put("by", org.json.JSONObject())
+                    .put("owner", org.json.JSONObject())
+                    .put("entries", org.json.JSONArray())
+                    .put("playNow", false)
+                    .put("guestWaiting", 5)
+                withContext(Dispatchers.IO) { jamSendState(state.toString()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { }
+            delay(1000)
+        }
     }
 
     val currentTrack = currentTrackState.value
@@ -601,17 +1321,61 @@ fun YtmPortApp(
                 exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(200))
             ) {
                 Column {
-                    // Mini Player (reference: floating rounded card with
-                    // bordered thumb, lyrics circle and primary play circle)
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Row(
+                    // Mini Player: a floating glass card (transparent parent,
+                    // translucent blurred-cover card), shown only while a song
+                    // is queued/playing. Swipe it away to stop playback.
+                    if (hasQueue) {
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { value ->
+                                if (value == SwipeToDismissBoxValue.EndToStart || value == SwipeToDismissBoxValue.StartToEnd) {
+                                    stopPlaybackAndClearQueue()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        )
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            backgroundContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f))
+                                        .padding(horizontal = 20.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Close player",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box {
+                                    if (currentTrack.thumbUrl.isNotBlank()) {
+                                        AsyncThumb(
+                                            currentTrack.thumbUrl,
+                                            Modifier
+                                                .matchParentSize()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .blur(18.dp)
+                                                .alpha(0.55f)
+                                        )
+                                    }
+                                    Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = hasQueue) { showPlayerState.value = true }
@@ -684,6 +1448,9 @@ fun YtmPortApp(
                                     )
                                 }
                             }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -693,6 +1460,7 @@ fun YtmPortApp(
                                 Tab.Home -> Icons.Default.Home
                                 Tab.Search -> Icons.Default.Search
                                 Tab.Library -> Icons.AutoMirrored.Filled.List
+                                Tab.Jam -> Icons.Default.Group
                                 Tab.Settings -> Icons.Default.Settings
                             }
                             NavigationBarItem(
@@ -754,23 +1522,136 @@ fun YtmPortApp(
                     showLyrics = showLyricsState.value,
                     onShowLyrics = { showLyricsState.value = it },
                     onOpenCollection = { title, id, kind -> overlayCollection = Triple(title, id, kind) },
-                    sponsorEnabled = sponsorState.value
+                    sponsorEnabled = sponsorState.value,
+                    playbackSpeed = speedState.value,
+                    onSetSpeed = { speed ->
+                        speedState.value = speed
+                        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                            .edit().putFloat("speed", speed).apply()
+                    },
+                    transposeSemis = transposeState.value,
+                    onSetTranspose = { semis ->
+                        transposeState.value = semis
+                        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                            .edit().putFloat("transpose", semis).apply()
+                    },
+                    smartShuffle = smartShuffleState.value,
+                    animBg = animBgState.value,
+                    onToggleSmartShuffle = {
+                        val on = !smartShuffleState.value
+                        smartShuffleState.value = on
+                        if (on) shuffleState.value = true
+                        persistSetting("smart_shuffle", on)
+                    },
+                    sleepMinutes = when {
+                        sleepEndOfTrackState.value -> -1
+                        sleepDeadlineState.value > 0L -> ((sleepDeadlineState.value - System.currentTimeMillis() + 59999L) / 60000L).toInt().coerceAtLeast(1)
+                        else -> 0
+                    },
+                    onSetSleep = { minutes ->
+                        if (minutes == -1) {
+                            sleepEndOfTrackState.value = true
+                            sleepDeadlineState.value = 0L
+                        } else if (minutes > 0) {
+                            sleepEndOfTrackState.value = false
+                            sleepDeadlineState.value = System.currentTimeMillis() + minutes * 60_000L
+                        } else {
+                            sleepEndOfTrackState.value = false
+                            sleepDeadlineState.value = 0L
+                        }
+                    },
+                    onRemoveFromQueue = { index ->
+                        val q = queueState.value.toMutableList()
+                        if (index in q.indices && index != indexState.value) {
+                            q.removeAt(index)
+                            queueState.value = q
+                            if (index < indexState.value) indexState.value = indexState.value - 1
+                        }
+                    },
+                    onMoveInQueue = { from, to ->
+                        val q = queueState.value.toMutableList()
+                        if (from in q.indices && to in q.indices && from != to) {
+                            val item = q.removeAt(from)
+                            q.add(to, item)
+                            queueState.value = q
+                            val cur = indexState.value
+                            indexState.value = when {
+                                cur == from -> to
+                                from < cur && to >= cur -> cur - 1
+                                from > cur && to <= cur -> cur + 1
+                                else -> cur
+                            }
+                        }
+                    }
                 )
             } else {
                 when (currentTab) {
-                    Tab.Home -> HomeScreen(signedIn = accountLabelState.value.isNotBlank(), onSelectTrack = onSelectTrack)
-                    Tab.Search -> SearchScreen(signedIn = accountLabelState.value.isNotBlank(), onSelectTrack = onSelectTrack)
+                    Tab.Home -> HomeScreen(signedIn = accountLabelState.value.isNotBlank(), hideExplicit = hideExplicitState.value, onSelectTrack = onSelectTrack)
+                    Tab.Search -> SearchScreen(signedIn = accountLabelState.value.isNotBlank(), hideExplicit = hideExplicitState.value, onSelectTrack = onSelectTrack)
                     Tab.Library -> LibraryScreen(
                         signedIn = accountLabelState.value.isNotBlank(),
+                        hideExplicit = hideExplicitState.value,
+                        podcastsOn = podcastsState.value,
                         onSelectTrack = onSelectTrack,
                         onOpenSettings = { currentTab = Tab.Settings }
+                    )
+                    Tab.Jam -> JamScreen(
+                        snapshotJson = jamSnapshotState.value,
+                        roomCode = jamCodeState.value,
+                        initialName = accountLabelState.value,
+                        currentTrack = currentTrackState.value.takeIf { queueState.value.isNotEmpty() },
+                        onCreate = { name ->
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { jamCreateRoom(name) }
+                                try {
+                                    val obj = org.json.JSONObject(res)
+                                    if (obj.optString("error").isBlank()) {
+                                        jamAppliedSeqState.value = emptySet()
+                                        jamCodeState.value = obj.optString("code")
+                                        jamActiveState.value = true
+                                    }
+                                } catch (e: Exception) { }
+                            }
+                        },
+                        onJoin = { code, name ->
+                            scope.launch {
+                                val res = withContext(Dispatchers.IO) { jamJoinRoom(code, name) }
+                                try {
+                                    val obj = org.json.JSONObject(res)
+                                    if (obj.optString("error").isBlank()) {
+                                        jamAppliedSeqState.value = emptySet()
+                                        jamCodeState.value = obj.optString("code")
+                                        jamActiveState.value = true
+                                    } else {
+                                        jamSnapshotState.value = org.json.JSONObject()
+                                            .put("connected", false)
+                                            .put("closed", obj.optString("error"))
+                                            .toString()
+                                    }
+                                } catch (e: Exception) { }
+                            }
+                        },
+                        onLeave = {
+                            jamActiveState.value = false
+                            jamCodeState.value = ""
+                            scope.launch { try { withContext(Dispatchers.IO) { jamLeave() } } catch (e: Exception) { } }
+                        },
+                        onRequest = { cmdJson ->
+                            scope.launch {
+                                try { withContext(Dispatchers.IO) { uniffi.ytm_core.jamRequest(cmdJson) } } catch (e: Exception) { }
+                            }
+                        },
+                        onSetControl = { on, queue ->
+                            scope.launch {
+                                try { withContext(Dispatchers.IO) { jamSetControl(on, queue) } } catch (e: Exception) { }
+                            }
+                        }
                     )
                     Tab.Settings -> SettingsScreen(
                         sponsorEnabled = sponsorState.value,
                         onSponsorChange = { on ->
                             sponsorState.value = on
-                            context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                                .edit().putBoolean("sponsorblock", on).apply()
+                            persistSetting("sponsorblock", on)
                         },
                         quality = qualityState.value,
                         onQualityChange = { q ->
@@ -780,7 +1661,35 @@ fun YtmPortApp(
                         },
                         accountLabel = accountLabelState.value,
                         onAccountChange = { accountLabelState.value = it },
-                        onOpenLibrary = { currentTab = Tab.Library }
+                        onOpenLibrary = { currentTab = Tab.Library },
+                        autoplay = autoplayState.value,
+                        onAutoplayChange = { on -> autoplayState.value = on; persistSetting("autoplay", on) },
+                        keepScreenOn = keepScreenOnState.value,
+                        onKeepScreenOnChange = { on -> keepScreenOnState.value = on; persistSetting("keep_screen_on", on) },
+                        hideExplicit = hideExplicitState.value,
+                        onHideExplicitChange = { on -> hideExplicitState.value = on; persistSetting("hide_explicit", on) },
+                        restricted = restrictedState.value,
+                        onRestrictedChange = { on ->
+                            restrictedState.value = on
+                            persistSetting("restricted", on)
+                            scope.launch { try { withContext(Dispatchers.IO) { setRestrictedMode(on) } } catch (e: Exception) { } }
+                        },
+                        podcastsOn = podcastsState.value,
+                        onPodcastsChange = { on ->
+                            podcastsState.value = on
+                            persistSetting("podcasts", on)
+                            scope.launch { try { withContext(Dispatchers.IO) { setPodcastsEnabled(on) } } catch (e: Exception) { } }
+                        },
+                        themeMode = themeMode,
+                        accentHex = accentHex,
+                        onThemeChange = onThemeChange,
+                        gapless = gaplessState.value,
+                        onGaplessChange = { on -> gaplessState.value = on; persistSetting("gapless", on) },
+                        animBg = animBgState.value,
+                        onAnimBgChange = { on -> animBgState.value = on; persistSetting("anim_bg", on) },
+                        themeId = themeId,
+                        themeOptions = themeOptions,
+                        onThemeIdChange = onThemeIdChange
                     )
                 }
               }
@@ -791,8 +1700,10 @@ fun YtmPortApp(
                     id = oId,
                     kind = oKind,
                     signedIn = accountLabelState.value.isNotBlank(),
+                    hideExplicit = hideExplicitState.value,
                     onSelectTrack = onSelectTrack,
-                    onBack = { overlayCollection = null }
+                    onBack = { overlayCollection = null },
+                    onOpenCollection = { t, i, k -> overlayCollection = Triple(t, i, k) }
                 )
             }
         }
@@ -868,7 +1779,18 @@ fun PlayerScreen(
     showLyrics: Boolean,
     onShowLyrics: (Boolean) -> Unit,
     onOpenCollection: (String, String, String) -> Unit,
-    sponsorEnabled: Boolean
+    sponsorEnabled: Boolean,
+    playbackSpeed: Float = 1f,
+    onSetSpeed: (Float) -> Unit = {},
+    transposeSemis: Float = 0f,
+    onSetTranspose: (Float) -> Unit = {},
+    smartShuffle: Boolean = false,
+    onToggleSmartShuffle: () -> Unit = {},
+    sleepMinutes: Int = 0,
+    onSetSleep: (Int) -> Unit = {},
+    onRemoveFromQueue: (Int) -> Unit = {},
+    onMoveInQueue: (Int, Int) -> Unit = { _, _ -> },
+    animBg: Boolean = true
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -880,6 +1802,11 @@ fun PlayerScreen(
     var heatmapData by remember(track.id) { mutableStateOf<CoreHeatmap?>(null) }
     var skippedSegs by remember(track.id) { mutableStateOf<Set<Int>>(emptySet()) }
     var lastReportWall by remember(track.id) { mutableLongStateOf(0L) }
+    // A-B repeat points (ms) and the ListenBrainz listen for this play.
+    var abPointA by remember(track.id) { mutableStateOf<Long?>(null) }
+    var abPointB by remember(track.id) { mutableStateOf<Long?>(null) }
+    var scrobbled by remember(track.id) { mutableStateOf(false) }
+    var playedStartedUnix by remember(track.id) { mutableLongStateOf(System.currentTimeMillis() / 1000L) }
 
     LaunchedEffect(controller, track.id) {
         while (true) {
@@ -887,6 +1814,32 @@ fun PlayerScreen(
                 if (c.duration > 0) durationMs = c.duration
                 positionMs = c.currentPosition.coerceAtLeast(0L)
                 if (c.isPlaying) {
+                    // A-B repeat: jump back to A when B is passed.
+                    val a = abPointA
+                    val b = abPointB
+                    if (a != null && b != null && b > a && positionMs >= b) {
+                        c.seekTo(a)
+                    }
+                    // ListenBrainz: one listen at half the song or four
+                    // minutes, whichever comes first (songs spooler than
+                    // 30 s never count).
+                    if (!scrobbled && durationMs >= 30_000L && positionMs > 0) {
+                        val mark = minOf(durationMs / 2, 240_000L)
+                        if (positionMs >= mark) {
+                            scrobbled = true
+                            val started = playedStartedUnix - positionMs / 1000L
+                            val t = track
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        if (listenbrainzStatus().user.isNotBlank()) {
+                                            scrobbleListen(t.id, t.title, t.artist, t.album, durationMs / 1000L, started)
+                                        }
+                                    }
+                                } catch (e: Exception) { }
+                            }
+                        }
+                    }
                     if (sponsorEnabled && sponsorSegs.isNotEmpty()) {
                         val posSec = positionMs / 1000.0
                         val durSec = durationMs / 1000.0
@@ -973,11 +1926,41 @@ fun PlayerScreen(
     }
     var showQueue by remember(track.id) { mutableStateOf(false) }
     var showMenu by remember(track.id) { mutableStateOf(false) }
+    var showSleepDialog by remember(track.id) { mutableStateOf(false) }
+    var showSpeedDialog by remember(track.id) { mutableStateOf(false) }
+    var showTransposeDialog by remember(track.id) { mutableStateOf(false) }
+    var showAddToPlaylist by remember(track.id) { mutableStateOf(false) }
     var showComments by remember(track.id) { mutableStateOf(false) }
     var showCredits by remember(track.id) { mutableStateOf(false) }
     var previewSources by remember(track.id) { mutableStateOf<List<CoreLyricSource>?>(null) }
     var previewTried by remember(track.id) { mutableStateOf(false) }
     var previewDone by remember(track.id) { mutableStateOf(false) }
+    // Animated cover background (shared thumbnail cache with AsyncThumb).
+    var bgBitmap by remember(track.thumbUrl) { mutableStateOf(ThumbCache.map[track.thumbUrl]) }
+    LaunchedEffect(track.thumbUrl) {
+        val url = track.thumbUrl
+        if (animBg && url.isNotBlank() && bgBitmap == null) {
+            bgBitmap = withContext(Dispatchers.IO) {
+                ThumbCache.map[url] ?: try {
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 10_000
+                        readTimeout = 15_000
+                    }
+                    conn.inputStream.use { BitmapFactory.decodeStream(it) }?.asImageBitmap()?.also {
+                        ThumbCache.map[url] = it
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+        }
+    }
+    val bgPulse by rememberInfiniteTransition(label = "coverBg").animateFloat(
+        initialValue = 1f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "coverBgPulse"
+    )
 
     val onDownloadClick: () -> Unit = {
         if (!downloaded && downloadProgress == null && track.localUri == null) {
@@ -1034,6 +2017,7 @@ fun PlayerScreen(
         when (page) {
             PlayerPage.Comments -> CommentsPage(
                 track = track,
+                signedIn = signedIn,
                 onClose = { showComments = false }
             )
             PlayerPage.Credits -> CreditsPage(
@@ -1049,7 +2033,9 @@ fun PlayerScreen(
                     showQueue = false
                     onPlayIndex(idx)
                 },
-                onClearUpcoming = onClearUpcoming
+                onClearUpcoming = onClearUpcoming,
+                onRemove = onRemoveFromQueue,
+                onMove = onMoveInQueue
             )
             PlayerPage.Related -> RelatedPage(
                 track = track,
@@ -1074,7 +2060,32 @@ fun PlayerScreen(
                 onOpenRelated = { showRelated = true }
             )
             PlayerPage.Main -> {
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(playerScroll).padding(20.dp)) {
+    val bgColor = MaterialTheme.colorScheme.background
+    val bmp = if (animBg) bgBitmap else null
+    val pulse = bgPulse
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(playerScroll).padding(20.dp).drawBehind {
+        if (bmp != null) {
+            val coverScale = maxOf(size.width / bmp.width, size.height / bmp.height) * pulse
+            withTransform({
+                translate(size.width / 2f, size.height / 2f)
+                scale(coverScale, coverScale)
+                translate(-bmp.width / 2f, -bmp.height / 2f)
+            }) {
+                drawImage(bmp, alpha = 0.5f)
+            }
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        bgColor.copy(alpha = 0.62f),
+                        bgColor.copy(alpha = 0.88f),
+                        bgColor
+                    ),
+                    startY = 0f,
+                    endY = size.height
+                )
+            )
+        }
+    }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(
                 shape = RoundedCornerShape(50),
@@ -1139,6 +2150,85 @@ fun PlayerScreen(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Add to playlist") },
+                        onClick = {
+                            showMenu = false
+                            if (!signedIn) actionError = "Sign in (Settings) to manage playlists" else showAddToPlaylist = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (sleepMinutes > 0) "Sleep timer (${sleepMinutes} min left)" else if (sleepMinutes == -1) "Sleep timer (end of track)" else "Sleep timer") },
+                        onClick = {
+                            showMenu = false
+                            showSleepDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Playback speed (${playbackSpeed}x)") },
+                        onClick = {
+                            showMenu = false
+                            showSpeedDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                when {
+                                    transposeSemis > 0f -> "Transpose (+${transposeSemis.toInt()} semitones)"
+                                    transposeSemis < 0f -> "Transpose (${transposeSemis.toInt()} semitones)"
+                                    else -> "Transpose"
+                                }
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            showTransposeDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (smartShuffle) "Smart shuffle: on" else "Smart shuffle") },
+                        onClick = {
+                            showMenu = false
+                            onToggleSmartShuffle()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                when {
+                                    abPointA == null -> "A-B repeat: set point A"
+                                    abPointB == null -> "A-B repeat: set point B"
+                                    else -> "A-B repeat: clear (${fmtMs(abPointA!!)}–${fmtMs(abPointB!!)})"
+                                }
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            when {
+                                abPointA == null -> abPointA = positionMs
+                                abPointB == null -> abPointB = positionMs
+                                else -> {
+                                    abPointA = null
+                                    abPointB = null
+                                }
+                            }
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Reset custom lyrics") },
+                        onClick = {
+                            showMenu = false
+                            scope.launch {
+                                val err = withContext(Dispatchers.IO) { clearCustomLyrics(track.id) }
+                                if (err.isBlank()) {
+                                    previewSources = emptyList()
+                                    previewTried = false
+                                    actionError = null
+                                } else actionError = err
+                            }
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Share") },
                         onClick = {
                             showMenu = false
@@ -1151,6 +2241,65 @@ fun PlayerScreen(
                     )
                 }
             }
+        }
+        if (showSleepDialog) {
+            RadioChoiceDialog(
+                title = "Sleep timer",
+                options = listOf(0 to "Off", 10 to "10 minutes", 15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "60 minutes", -1 to "End of track"),
+                selected = sleepMinutes,
+                onPick = {
+                    onSetSleep(it)
+                    showSleepDialog = false
+                },
+                onDismiss = { showSleepDialog = false }
+            )
+        }
+        if (showSpeedDialog) {
+            RadioChoiceDialog(
+                title = "Playback speed",
+                options = listOf(0.5f to "0.5x", 0.75f to "0.75x", 1f to "1x (normal)", 1.25f to "1.25x", 1.5f to "1.5x", 2f to "2x"),
+                selected = playbackSpeed,
+                onPick = {
+                    onSetSpeed(it)
+                    showSpeedDialog = false
+                },
+                onDismiss = { showSpeedDialog = false }
+            )
+        }
+        if (showTransposeDialog) {
+            RadioChoiceDialog(
+                title = "Transpose (semitones)",
+                options = (-12..12).map { semis ->
+                    semis.toFloat() to when (semis) {
+                        0 -> "0 (original pitch)"
+                        else -> if (semis > 0) "+$semis semitones" else "$semis semitones"
+                    }
+                },
+                selected = transposeSemis,
+                onPick = {
+                    onSetTranspose(it)
+                    showTransposeDialog = false
+                },
+                onDismiss = { showTransposeDialog = false }
+            )
+        }
+        if (showAddToPlaylist) {
+            AddToPlaylistDialog(
+                trackId = track.id,
+                onDismiss = { showAddToPlaylist = false },
+                onResult = { err ->
+                    showAddToPlaylist = false
+                    if (err != null) actionError = err
+                }
+            )
+        }
+        if (abPointA != null && abPointB != null) {
+            Text(
+                "A-B repeat ${fmtMs(abPointA!!)} – ${fmtMs(abPointB!!)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
         Spacer(modifier = Modifier.height(14.dp))
         BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1508,13 +2657,18 @@ fun PlayerScreen(
 
 
 
-/** Song comments (read-only first page + paging), as parsed in the Rust core. */
+/** Song comments (first page + paging, like/unlike when signed in), as parsed in the Rust core. */
 @Composable
-fun CommentsPage(track: TrackItem, onClose: () -> Unit) {
+fun CommentsPage(track: TrackItem, signedIn: Boolean = false, onClose: () -> Unit) {
     var items by remember(track.id) { mutableStateOf<List<CoreComment>?>(null) }
     var continuation by remember(track.id) { mutableStateOf("") }
     var error by remember(track.id) { mutableStateOf<String?>(null) }
     var loadingMore by remember(track.id) { mutableStateOf(false) }
+    // Like state confirmed this session, keyed by comment id (the page's own
+    // liked flag is stale after a toggle).
+    var likedOverrides by remember(track.id) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var likeBusy by remember(track.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var likeError by remember(track.id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     BackHandler { onClose() }
@@ -1577,11 +2731,52 @@ fun CommentsPage(track: TrackItem, onClose: () -> Unit) {
                                 }
                             }
                             Text(c.text, style = MaterialTheme.typography.bodyMedium)
-                            if (c.likes.isNotBlank() && c.likes != "0") {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.ThumbUp, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(modifier = Modifier.width(4.dp))
+                            val liked = likedOverrides[c.id] ?: c.liked
+                            val action = if (liked) c.unlikeAction else c.likeAction
+                            val canLike = signedIn && action.isNotBlank()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    enabled = canLike && !likeBusy.contains(c.id),
+                                    onClick = {
+                                        if (c.id.isBlank()) return@IconButton
+                                        likeBusy = likeBusy + c.id
+                                        likeError = null
+                                        scope.launch {
+                                            try {
+                                                val err = withContext(Dispatchers.IO) { performCommentAction(action) }
+                                                if (err.isBlank()) {
+                                                    likedOverrides = likedOverrides + (c.id to !liked)
+                                                } else {
+                                                    likeError = err
+                                                }
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                likeError = e.message ?: "Couldn't update the like"
+                                            }
+                                            likeBusy = likeBusy - c.id
+                                        }
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    if (likeBusy.contains(c.id)) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                                    } else {
+                                        Icon(
+                                            if (liked) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
+                                            contentDescription = if (liked) "Unlike comment" else "Like comment",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (c.likes.isNotBlank() && c.likes != "0") {
+                                    Spacer(modifier = Modifier.width(2.dp))
                                     Text(c.likes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (!signedIn) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Sign in to like", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -1719,7 +2914,8 @@ fun RelatedPage(
             kind = kind,
             signedIn = signedIn,
             onSelectTrack = onPlayQueue,
-            onBack = { collection = null }
+            onBack = { collection = null },
+            onOpenCollection = { t, i, k -> collectionTitle = t; collection = i to k }
         )
         return
     }
@@ -1824,10 +3020,13 @@ fun QueuePage(
     isPlaying: Boolean,
     onClose: () -> Unit,
     onPlayIndex: (Int) -> Unit,
-    onClearUpcoming: () -> Unit
+    onClearUpcoming: () -> Unit,
+    onRemove: (Int) -> Unit = {},
+    onMove: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     var filter by remember { mutableStateOf("All") }
+    var find by remember { mutableStateOf("") }
     val downloadedIds = remember(queue) {
         queue.map { it.id }.toSet().filter { Downloads.isDownloaded(context, it) }.toSet()
     }
@@ -1860,11 +3059,27 @@ fun QueuePage(
                 FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f) })
             }
         }
+        OutlinedTextField(
+            value = find,
+            onValueChange = { find = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Find in queue") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (find.isNotEmpty()) {
+                    IconButton(onClick = { find = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear find", modifier = Modifier.size(18.dp)) }
+                }
+            },
+            singleLine = true
+        )
 
         val current = queue.getOrNull(currentIndex)
         val upcoming = queue.indices.filter { it > currentIndex }
             .filter { idx ->
-                when (filter) {
+                val t = queue[idx]
+                val matchesFind = find.isBlank() ||
+                    t.title.contains(find, ignoreCase = true) || t.artist.contains(find, ignoreCase = true)
+                matchesFind && when (filter) {
                     "Offline" -> isOffline(queue[idx])
                     "Streaming" -> !isOffline(queue[idx])
                     else -> true
@@ -1938,6 +3153,15 @@ fun QueuePage(
                             }
                             if (t.duration.isNotBlank()) {
                                 Text(t.duration, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onMove(idx, idx - 1) }, enabled = idx > currentIndex + 1) {
+                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onMove(idx, idx + 1) }, enabled = idx < queue.lastIndex) {
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move down", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onRemove(idx) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove from queue", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -2504,11 +3728,27 @@ fun CollectionScreen(
     kind: String,
     signedIn: Boolean,
     onSelectTrack: (TrackItem, List<TrackItem>, Int) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    hideExplicit: Boolean = false,
+    onOpenCollection: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var tracks by remember(id) { mutableStateOf<List<TrackItem>>(emptyList()) }
+    var artistShelves by remember(id) { mutableStateOf<List<CoreShelf>>(emptyList()) }
+    var showSuggestions by remember(id) { mutableStateOf(false) }
+    var refreshKey by remember(id) { mutableIntStateOf(0) }
+    var find by remember(id) { mutableStateOf("") }
+    var showPlaylistMenu by remember(id) { mutableStateOf(false) }
+    var showEditDialog by remember(id) { mutableStateOf(false) }
+    var showDeleteDialog by remember(id) { mutableStateOf(false) }
+    var exportText by remember(id) { mutableStateOf<Pair<String, String>?>(null) }
+    var busyAction by remember(id) { mutableStateOf(false) }
+    var showSortDialog by remember(id) { mutableStateOf(false) }
+    var sortItems by remember(id) { mutableStateOf<List<uniffi.ytm_core.CoreSortOption>>(emptyList()) }
+    var showCollabDialog by remember(id) { mutableStateOf(false) }
+    var collab by remember(id) { mutableStateOf<uniffi.ytm_core.CoreCollaboration?>(null) }
+
     var downloadingAll by remember(id) { mutableStateOf(false) }
     var downloadAllText by remember(id) { mutableStateOf<String?>(null) }
     var loading by remember(id) { mutableStateOf(true) }
@@ -2517,22 +3757,71 @@ fun CollectionScreen(
     var channelId by remember(id) { mutableStateOf("") }
     var savedCollection by remember(id) { mutableStateOf(false) }
     var actionError by remember(id) { mutableStateOf<String?>(null) }
+    var collectionPinned by remember(id, kind) { mutableStateOf(SpeedDialPins.isPinned(context, kind, id)) }
 
     BackHandler { onBack() }
 
-    LaunchedEffect(id, kind) {
+    LaunchedEffect(id, kind, refreshKey, hideExplicit) {
         loading = true
         error = null
         try {
             val page = withContext(Dispatchers.IO) { fetchCollectionTracks(id, kind) }
-            tracks = page.tracks.map { it.toItem() }
+            tracks = page.tracks.map { it.toItem() }.hideExplicitTracks(hideExplicit)
             error = page.error.takeIf { it.isNotBlank() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             error = e.message ?: "unknown error"
         }
+        if (kind == "artist") {
+            try {
+                artistShelves = withContext(Dispatchers.IO) { fetchArtistDetail(id) }.shelves
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                artistShelves = emptyList()
+            }
+        }
         loading = false
+    }
+
+    fun reload() {
+        refreshKey++
+    }
+
+    // Cover-photo picker: downscale to JPEG here, the core uploads the bytes.
+    val coverLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            busyAction = true
+            scope.launch {
+                val err = try {
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("Couldn't open that image")
+                        val bmp = stream.use { BitmapFactory.decodeStream(it) }
+                            ?: throw IllegalStateException("That file is not an image")
+                        val scaled = if (maxOf(bmp.width, bmp.height) > 1024) {
+                            val scale = 1024f / maxOf(bmp.width, bmp.height)
+                            android.graphics.Bitmap.createScaledBitmap(
+                                bmp,
+                                (bmp.width * scale).toInt().coerceAtLeast(1),
+                                (bmp.height * scale).toInt().coerceAtLeast(1),
+                                true
+                            )
+                        } else bmp
+                        val out = java.io.ByteArrayOutputStream()
+                        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                        setPlaylistCover(id, out.toByteArray())
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.message ?: "Couldn't set the cover"
+                }
+                busyAction = false
+                if (err.isBlank()) reload() else actionError = err
+            }
+        }
     }
 
     LaunchedEffect(id, kind, signedIn) {
@@ -2620,6 +3909,317 @@ fun CollectionScreen(
                     )
                 }
             }
+            if (signedIn && (kind == "album" || kind == "playlist" || kind == "artist")) {
+                IconButton(onClick = {
+                    collectionPinned = SpeedDialPins.toggle(
+                        context,
+                        SpeedDialPin(kind, id, title, tracks.firstOrNull()?.thumbUrl.orEmpty())
+                    )
+                    val pinnedNow = collectionPinned
+                    scope.launch {
+                        try { withContext(Dispatchers.IO) { setSpeedDial(kind, id, pinnedNow) } } catch (e: Exception) { }
+                    }
+                }) {
+                    Icon(
+                        if (collectionPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (collectionPinned) "Unpin from Speed dial" else "Pin to Speed dial",
+                        tint = if (collectionPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (signedIn && kind == "playlist") {
+                Box {
+                    IconButton(onClick = { showPlaylistMenu = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Playlist options")
+                    }
+                    DropdownMenu(expanded = showPlaylistMenu, onDismissRequest = { showPlaylistMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit playlist") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                showEditDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Export playlist…") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                busyAction = true
+                                scope.launch {
+                                    try {
+                                        val out = withContext(Dispatchers.IO) { exportPlaylist(id, title, "csv") }
+                                        if (out.error.isBlank()) exportText = out.filename to out.text else actionError = out.error
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        actionError = e.message ?: "export failed"
+                                    }
+                                    busyAction = false
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Set cover photo") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                coverLauncher.launch("image/*")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Remove cover photo") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                busyAction = true
+                                scope.launch {
+                                    val err = withContext(Dispatchers.IO) { removePlaylistCover(id) }
+                                    busyAction = false
+                                    if (err.isBlank()) reload() else actionError = err
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Sort playlist…") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                busyAction = true
+                                scope.launch {
+                                    try {
+                                        val sorts = withContext(Dispatchers.IO) { fetchPlaylistSorts(id) }
+                                        if (sorts.error.isBlank()) {
+                                            sortItems = sorts.items
+                                            showSortDialog = true
+                                        } else actionError = sorts.error
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        actionError = e.message ?: "Couldn't load sort options"
+                                    }
+                                    busyAction = false
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Collaborate…") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                busyAction = true
+                                scope.launch {
+                                    try {
+                                        val info = withContext(Dispatchers.IO) { fetchCollaboration(id) }
+                                        if (info.error.isBlank()) {
+                                            collab = info
+                                            showCollabDialog = true
+                                        } else actionError = info.error
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        actionError = e.message ?: "Couldn't load collaboration"
+                                    }
+                                    busyAction = false
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add suggested songs…") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                showSuggestions = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete playlist") },
+                            onClick = {
+                                showPlaylistMenu = false
+                                showDeleteDialog = true
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        if (busyAction) {
+            Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Working…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (showEditDialog) {
+            EditPlaylistDialog(
+                initialTitle = title,
+                onDismiss = { showEditDialog = false },
+                onSave = { newTitle, description, privacy ->
+                    showEditDialog = false
+                    busyAction = true
+                    scope.launch {
+                        val err = withContext(Dispatchers.IO) { editPlaylist(id, newTitle, description, privacy) }
+                        busyAction = false
+                        if (err.isBlank()) reload() else actionError = err
+                    }
+                }
+            )
+        }
+        if (showSuggestions) {
+            PlaylistSuggestionsDialog(
+                playlistId = id,
+                onDismiss = { showSuggestions = false }
+            )
+        }
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("Delete playlist?") },
+                text = { Text("“$title” will be deleted from your library. This cannot be undone.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showDeleteDialog = false
+                        busyAction = true
+                        scope.launch {
+                            val err = withContext(Dispatchers.IO) { deletePlaylist(id) }
+                            busyAction = false
+                            if (err.isBlank()) onBack() else actionError = err
+                        }
+                    }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+                }
+            )
+        }
+        if (showSortDialog) {
+            AlertDialog(
+                onDismissRequest = { showSortDialog = false },
+                title = { Text("Sort playlist") },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        if (sortItems.isEmpty()) {
+                            Text("YouTube Music offers no sort orders for this playlist.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        sortItems.forEach { option ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    showSortDialog = false
+                                    busyAction = true
+                                    scope.launch {
+                                        val err = withContext(Dispatchers.IO) { applyPlaylistSort(id, option.actionsJson) }
+                                        busyAction = false
+                                        if (err.isBlank()) reload() else actionError = err
+                                    }
+                                }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = option.on, onClick = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(option.name + if (option.manual) " (custom order)" else "")
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { showSortDialog = false }) { Text("Cancel") } }
+            )
+        }
+        if (showCollabDialog) {
+            val info = collab
+            AlertDialog(
+                onDismissRequest = { showCollabDialog = false },
+                title = { Text("Collaborate") },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (info == null) {
+                            Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            if (info.private) {
+                                Text("This playlist is private — make it public in Edit playlist before collaborating.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            SettingsToggleRow(
+                                "Collaborate",
+                                "People with the link can add and remove songs",
+                                info.on
+                            ) { on ->
+                                busyAction = true
+                                scope.launch {
+                                    val err = withContext(Dispatchers.IO) { setCollaboration(id, if (on) "on" else "off") }
+                                    busyAction = false
+                                    if (err.isBlank()) {
+                                        collab = withContext(Dispatchers.IO) { fetchCollaboration(id) }
+                                    } else actionError = err
+                                }
+                            }
+                            SettingsToggleRow(
+                                "Allow new collaborators",
+                                "Anyone with the link can join",
+                                info.allowNew
+                            ) { on ->
+                                busyAction = true
+                                scope.launch {
+                                    val err = withContext(Dispatchers.IO) { setCollaboration(id, if (on) "allow" else "disallow") }
+                                    busyAction = false
+                                    if (err.isBlank()) {
+                                        collab = withContext(Dispatchers.IO) { fetchCollaboration(id) }
+                                    } else actionError = err
+                                }
+                            }
+                            if (info.inviteLink.isNotBlank()) {
+                                Text(info.inviteLink, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (info.collaborators.isNotEmpty()) {
+                                Text("Collaborators: " + info.collaborators.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    val link = collab?.inviteLink.orEmpty()
+                    if (link.isNotBlank()) {
+                        TextButton(onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Playlist invite", link))
+                            android.widget.Toast.makeText(context, "Invite link copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }) { Text("Copy invite link") }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { showCollabDialog = false }) { Text("Close") } }
+            )
+        }
+        exportText?.let { (filename, text) ->
+            AlertDialog(
+                onDismissRequest = { exportText = null },
+                title = { Text(filename) },
+                text = {
+                    Text(
+                        text.take(4000) + if (text.length > 4000) "\n…" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(filename, text))
+                        android.widget.Toast.makeText(context, "Export copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                        exportText = null
+                    }) { Text("Copy") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { exportText = null }) { Text("Close") }
+                }
+            )
+        }
+        if (tracks.isNotEmpty()) {
+            OutlinedTextField(
+                value = find,
+                onValueChange = { find = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                placeholder = { Text("Find in this list") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (find.isNotEmpty()) {
+                        IconButton(onClick = { find = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear find", modifier = Modifier.size(18.dp)) }
+                    }
+                },
+                singleLine = true
+            )
         }
         if (actionError != null) {
             Text(actionError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
@@ -2641,12 +4241,79 @@ fun CollectionScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp)
             )
-            else -> LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                itemsIndexed(tracks) { index, track ->
-                    TrackRow(track = track, onClick = { onSelectTrack(track, tracks, index) })
+            else -> {
+                val visible = tracks.withIndex().filter { (_, t) ->
+                    find.isBlank() || t.title.contains(find, ignoreCase = true) || t.artist.contains(find, ignoreCase = true)
+                }
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    itemsIndexed(visible) { _, (index, track) ->
+                        Column {
+                            TrackRow(track = track, onClick = { onSelectTrack(track, tracks, index) })
+                            // Owned-playlist rows carry their setVideoId: offer
+                            // reorder/remove like the desktop's row actions.
+                            if (kind == "playlist" && signedIn && track.setId.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        enabled = !busyAction && index > 0,
+                                        onClick = {
+                                            val before = tracks.getOrNull(index - 1)?.setId.orEmpty()
+                                            busyAction = true
+                                            scope.launch {
+                                                val err = withContext(Dispatchers.IO) { moveInPlaylist(id, track.setId, before) }
+                                                busyAction = false
+                                                if (err.isBlank()) reload() else actionError = err
+                                            }
+                                        }
+                                    ) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    IconButton(
+                                        enabled = !busyAction && index < tracks.lastIndex,
+                                        onClick = {
+                                            val before = tracks.getOrNull(index + 2)?.setId.orEmpty()
+                                            busyAction = true
+                                            scope.launch {
+                                                val err = withContext(Dispatchers.IO) { moveInPlaylist(id, track.setId, before) }
+                                                busyAction = false
+                                                if (err.isBlank()) reload() else actionError = err
+                                            }
+                                        }
+                                    ) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move down", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    IconButton(
+                                        enabled = !busyAction,
+                                        onClick = {
+                                            busyAction = true
+                                            scope.launch {
+                                                val err = withContext(Dispatchers.IO) { removeFromPlaylist(id, listOf(track.setId), listOf(track.id)) }
+                                                busyAction = false
+                                                if (err.isBlank()) reload() else actionError = err
+                                            }
+                                        }
+                                    ) { Icon(Icons.Default.Close, contentDescription = "Remove from playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                }
+                            }
+                        }
+                    }
+                    if (kind == "artist") {
+                        items(artistShelves) { shelf ->
+                            Column(modifier = Modifier.padding(top = 10.dp)) {
+                                Text(shelf.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    items(shelf.cards) { card ->
+                                        LibraryCard(card, round = card.kind == "artist") {
+                                            onOpenCollection(card.title, card.id, card.kind)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2657,9 +4324,15 @@ fun CollectionScreen(
 @Composable
 fun HomeScreen(
     signedIn: Boolean,
+    hideExplicit: Boolean = false,
     onSelectTrack: (TrackItem, List<TrackItem>, Int) -> Unit
 ) {
     var shelves by remember { mutableStateOf<List<CoreShelf>>(emptyList()) }
+    var chartTracks by remember { mutableStateOf<List<TrackItem>>(emptyList()) }
+    var chartPlaylists by remember { mutableStateOf<List<CoreCard>>(emptyList()) }
+    var newAlbums by remember { mutableStateOf<List<CoreCard>>(emptyList()) }
+    val homeContext = LocalContext.current
+    var pins by remember { mutableStateOf<List<SpeedDialPin>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
@@ -2671,6 +4344,7 @@ fun HomeScreen(
     var collectionTitle by remember { mutableStateOf("") }
 
     LaunchedEffect(reloadKey) {
+        pins = SpeedDialPins.load(homeContext)
         loading = true
         error = null
         continuation = ""
@@ -2684,6 +4358,25 @@ fun HomeScreen(
         } catch (e: Exception) {
             error = e.message ?: "unknown error"
         }
+        // Explore: charts and new releases trail the feed; either failing
+        // leaves the feed as it was.
+        try {
+            val charts = withContext(Dispatchers.IO) { fetchCharts() }
+            chartTracks = charts.top.map { it.toItem() }.hideExplicitTracks(hideExplicit)
+            chartPlaylists = charts.playlists
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            chartTracks = emptyList()
+            chartPlaylists = emptyList()
+        }
+        try {
+            newAlbums = withContext(Dispatchers.IO) { fetchNewAlbums() }.cards
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            newAlbums = emptyList()
+        }
         loading = false
     }
 
@@ -2695,7 +4388,8 @@ fun HomeScreen(
             kind = kind,
             signedIn = signedIn,
             onSelectTrack = onSelectTrack,
-            onBack = { collection = null }
+            onBack = { collection = null },
+            onOpenCollection = { t, i, k -> collectionTitle = t; collection = i to k }
         )
         return
     }
@@ -2718,7 +4412,7 @@ fun HomeScreen(
                         Button(onClick = { reloadKey++ }) { Text("Retry") }
                     }
                 }
-            } else if (shelves.isEmpty()) {
+            } else if (shelves.isEmpty() && pins.isEmpty()) {
                 item {
                     Text(
                         text = "Nothing on Home right now. Check your internet connection.",
@@ -2726,6 +4420,38 @@ fun HomeScreen(
                     )
                 }
             } else {
+                if (pins.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text("Speed dial", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(pins) { pin ->
+                                    Column(
+                                        modifier = Modifier.width(140.dp).clickable {
+                                            if (pin.kind == "song") {
+                                                val item = TrackItem(pin.id, pin.title, "", "", pin.thumbUrl, "")
+                                                onSelectTrack(item, listOf(item), 0)
+                                            } else {
+                                                collectionTitle = pin.title
+                                                collection = pin.id to pin.kind
+                                            }
+                                        }
+                                    ) {
+                                        AsyncThumb(
+                                            pin.thumbUrl,
+                                            Modifier.size(140.dp).clip(
+                                                if (pin.kind == "artist") RoundedCornerShape(50) else RoundedCornerShape(10.dp)
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(pin.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 itemsIndexed(shelves) { _, shelf ->
                     Column {
                         Text(
@@ -2778,10 +4504,54 @@ fun HomeScreen(
                                 }
                             }
                         } else {
-                            val tracks = shelf.tracks.map { it.toItem() }
+                            val tracks = shelf.tracks.map { it.toItem() }.hideExplicitTracks(hideExplicit)
                             tracks.forEachIndexed { index, track ->
                                 TrackRow(track = track, onClick = { onSelectTrack(track, tracks, index) })
                                 Spacer(modifier = Modifier.height(10.dp))
+                            }
+                        }
+                    }
+                }
+                if (chartTracks.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text("Charts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            chartTracks.forEachIndexed { index, track ->
+                                TrackRow(track = track, onClick = { onSelectTrack(track, chartTracks, index) })
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+                        }
+                    }
+                }
+                if (chartPlaylists.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text("Chart playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(chartPlaylists) { card ->
+                                    LibraryCard(card) {
+                                        collectionTitle = card.title
+                                        collection = card.id to card.kind
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (newAlbums.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text("New releases", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(newAlbums) { card ->
+                                    LibraryCard(card) {
+                                        collectionTitle = card.title
+                                        collection = card.id to card.kind
+                                    }
+                                }
                             }
                         }
                     }
@@ -2823,7 +4593,7 @@ fun HomeScreen(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, Int) -> Unit) {
+fun SearchScreen(signedIn: Boolean, hideExplicit: Boolean = false, onSelectTrack: (TrackItem, List<TrackItem>, Int) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -2840,6 +4610,104 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
     var moodLoading by remember { mutableStateOf(false) }
     var collection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var collectionTitle by remember { mutableStateOf("") }
+    // Search-box suggestions (terms + likely hits) and Library/Uploads cards.
+    var suggestions by remember { mutableStateOf<List<uniffi.ytm_core.CoreSuggestion>>(emptyList()) }
+    var suggestionCards by remember { mutableStateOf<List<CoreCard>>(emptyList()) }
+    var scopedCards by remember { mutableStateOf<List<CoreCard>>(emptyList()) }
+    // Once the search is submitted (keyboard search action, or a suggestion
+    // tapped), suggestions hide and the search runs at once.
+    var submitted by remember { mutableStateOf(false) }
+    var searchNonce by remember { mutableIntStateOf(0) }
+    var lastSearchNonce by remember { mutableIntStateOf(0) }
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // Recognize Song: record a few seconds, fingerprint in the core.
+    var recogListening by remember { mutableStateOf(false) }
+    var recogWorking by remember { mutableStateOf(false) }
+    var recogResult by remember { mutableStateOf<uniffi.ytm_core.CoreRecognizeResult?>(null) }
+    val recogCancelled = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+
+    fun startRecognize() {
+        recogCancelled.set(false)
+        recogListening = true
+        recogResult = null
+        scope.launch {
+            try {
+                val samples = withContext(Dispatchers.IO) {
+                    val rate = 44100
+                    val minBuf = AudioRecord.getMinBufferSize(
+                        rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                    )
+                    val rec = AudioRecord(
+                        MediaRecorder.AudioSource.MIC, rate,
+                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                        maxOf(minBuf, 4096)
+                    )
+                    if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                        rec.release()
+                        throw IllegalStateException("Microphone unavailable")
+                    }
+                    val out = mutableListOf<Float>()
+                    val buf = ShortArray(4096)
+                    try {
+                        rec.startRecording()
+                        val target = rate * 6
+                        while (out.size < target && !recogCancelled.get()) {
+                            val n = rec.read(buf, 0, buf.size)
+                            if (n > 0) {
+                                for (i in 0 until n) out.add(buf[i] / 32768f)
+                            }
+                        }
+                    } finally {
+                        try { rec.stop() } catch (e: Exception) { }
+                        rec.release()
+                    }
+                    out
+                }
+                recogListening = false
+                if (!recogCancelled.get() && samples.isNotEmpty()) {
+                    recogWorking = true
+                    recogResult = withContext(Dispatchers.IO) { recognizeAudio(samples, 44100L) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                recogResult = uniffi.ytm_core.CoreRecognizeResult(false, "", "", "", e.message ?: "Recognition failed")
+            }
+            recogListening = false
+            recogWorking = false
+        }
+    }
+
+    val recogPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            startRecognize()
+        } else {
+            recogResult = uniffi.ytm_core.CoreRecognizeResult(
+                false, "", "", "", "Microphone permission denied"
+            )
+        }
+    }
+
+    // Debounced suggestions as the user types (signed-in past searches come
+    // first, with a forget token each).
+    LaunchedEffect(query, mode) {
+        if (query.isBlank() || mode == "offline" || mode == "library" || mode == "uploads") {
+            suggestions = emptyList()
+            suggestionCards = emptyList()
+            return@LaunchedEffect
+        }
+        delay(350)
+        try {
+            val found = withContext(Dispatchers.IO) { fetchSuggestions(query) }
+            suggestions = found.items
+            suggestionCards = found.cards
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            suggestions = emptyList()
+            suggestionCards = emptyList()
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -2865,9 +4733,12 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
             .edit().putString("recents", updated.joinToString("|")).apply()
     }
 
-    LaunchedEffect(query, mode) {
+    LaunchedEffect(query, mode, hideExplicit, searchNonce) {
+        val isSubmitRun = searchNonce != lastSearchNonce
+        lastSearchNonce = searchNonce
         error = null
         continuation = ""
+        scopedCards = emptyList()
         if (mode == "offline") {
             searching = true
             val all = withContext(Dispatchers.IO) { Downloads.list(context) }
@@ -2890,15 +4761,36 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
         }
         if (query.isBlank()) {
             results = emptyList()
+            scopedCards = emptyList()
             searching = false
             downloadedIds = withContext(Dispatchers.IO) { Downloads.list(context).map { it.id }.toSet() }
             return@LaunchedEffect
         }
+        if (mode == "library" || mode == "uploads") {
+            searching = true
+            scopedCards = emptyList()
+            delay(if (isSubmitRun) 60 else 400)
+            try {
+                val scoped = withContext(Dispatchers.IO) { searchInScope(query, mode) }
+                results = (scoped.tracks.map { it.toItem() } + scoped.episodes.map { it.toItem() })
+                    .hideExplicitTracks(hideExplicit)
+                    .distinctBy { it.id }
+                scopedCards = scoped.cards
+                error = scoped.error.takeIf { it.isNotBlank() }
+                if (results.isNotEmpty()) saveRecent(query)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "unknown error"
+            }
+            searching = false
+            return@LaunchedEffect
+        }
         searching = true
-        delay(400)
+        delay(if (isSubmitRun) 60 else 400)
         try {
             val page = withContext(Dispatchers.IO) { searchTracks(query, mode == "videos") }
-            var tracks = page.tracks.map { it.toItem() }
+            var tracks = page.tracks.map { it.toItem() }.hideExplicitTracks(hideExplicit)
             val dl = withContext(Dispatchers.IO) { Downloads.list(context).map { it.id }.toSet() }
             downloadedIds = dl
             if (mode == "streaming") tracks = tracks.filter { !dl.contains(it.id) }
@@ -2922,7 +4814,8 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
             kind = ckind,
             signedIn = signedIn,
             onSelectTrack = onSelectTrack,
-            onBack = { collection = null }
+            onBack = { collection = null },
+            onOpenCollection = { t, i, k -> collectionTitle = t; collection = i to k }
         )
         return
     }
@@ -2933,7 +4826,20 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
     ) {
         TextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = {
+                query = it
+                submitted = false
+            },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onSearch = {
+                    submitted = true
+                    searchNonce++
+                    keyboardController?.hide()
+                }
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), CircleShape),
@@ -2941,9 +4847,20 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
             placeholder = { Text("Title, artist, or lyric snippet...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                Row {
+                    IconButton(onClick = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startRecognize()
+                        } else {
+                            recogPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }) {
+                        Icon(Icons.Default.Headphones, contentDescription = "Recognize song")
+                    }
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
                     }
                 }
             },
@@ -2956,13 +4873,124 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
             )
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("all" to "All", "videos" to "Video", "offline" to "Offline", "streaming" to "Streaming").forEach { (key, label) ->
+        if (recogListening || recogWorking) {
+            AlertDialog(
+                onDismissRequest = { recogCancelled.set(true) },
+                title = { Text(if (recogListening) "Listening…" else "Identifying…") },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            if (recogListening) "Point the microphone at the music playing nearby."
+                            else "Matching it to a song…",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { recogCancelled.set(true) }) { Text("Cancel") }
+                }
+            )
+        }
+        recogResult?.let { result ->
+            AlertDialog(
+                onDismissRequest = { recogResult = null },
+                title = { Text(if (result.found) "Song recognized" else "Not recognized") },
+                text = {
+                    Text(
+                        if (result.found) {
+                            "${result.title} — ${result.artist}" +
+                                if (result.videoId.isBlank()) "\n(No YouTube Music match — search for it instead.)" else ""
+                        } else {
+                            result.error.ifBlank { "No match found" }
+                        }
+                    )
+                },
+                confirmButton = {
+                    if (result.found && result.videoId.isNotBlank()) {
+                        TextButton(onClick = {
+                            recogResult = null
+                            scope.launch {
+                                try {
+                                    val item = withContext(Dispatchers.IO) { fetchTrack(result.videoId) }
+                                        .tracks.firstOrNull()?.toItem()
+                                    if (item != null) onSelectTrack(item, listOf(item), 0)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) { }
+                            }
+                        }) { Text("Play") }
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        if (result.found) {
+                            TextButton(onClick = {
+                                query = "${result.artist} ${result.title}".trim()
+                                submitted = true
+                                searchNonce++
+                                recogResult = null
+                            }) { Text("Search") }
+                        }
+                        TextButton(onClick = { recogResult = null }) { Text("Close") }
+                    }
+                }
+            )
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(
+                listOf("all" to "All", "videos" to "Video", "offline" to "Offline", "streaming" to "Streaming", "library" to "Library", "uploads" to "Uploads")
+            ) { (key, label) ->
                 FilterChip(
                     selected = mode == key,
                     onClick = { mode = key },
-                    label = { Text(label) }
+                    label = { Text(label, maxLines = 1, softWrap = false) }
                 )
+            }
+        }
+
+        // Autocomplete: terms (tap to search; the X forgets a past search)
+        // and the songs/artists/albums they most likely mean.
+        if (!submitted && (suggestions.isNotEmpty() || suggestionCards.isNotEmpty()) && mode != "offline") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                suggestions.take(6).forEach { s ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.weight(1f).clickable {
+                                query = s.text
+                                submitted = true
+                                searchNonce++
+                                keyboardController?.hide()
+                            }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(s.text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (s.forget.isNotBlank()) {
+                            IconButton(onClick = {
+                                suggestions = suggestions.filter { it !== s }
+                                scope.launch { try { withContext(Dispatchers.IO) { forgetSuggestion(s.forget) } } catch (e: Exception) { } }
+                            }) {
+                                Icon(Icons.Default.Close, contentDescription = "Forget search", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                if (suggestionCards.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(suggestionCards.filter { it.kind != "song" }) { card ->
+                            LibraryCard(card) {
+                                collectionTitle = card.title
+                                collection = card.id to card.kind
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -2988,7 +5016,12 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         recents.forEach { recent ->
                             SuggestionChip(
-                                onClick = { query = recent },
+                                onClick = {
+                                    query = recent
+                                    submitted = true
+                                    searchNonce++
+                                    keyboardController?.hide()
+                                },
                                 icon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                 label = { Text(recent) }
                             )
@@ -3115,6 +5148,16 @@ fun SearchScreen(signedIn: Boolean, onSelectTrack: (TrackItem, List<TrackItem>, 
                 }
             }
             else -> {
+                if (scopedCards.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(scopedCards) { card ->
+                            LibraryCard(card, round = card.kind == "artist") {
+                                collectionTitle = card.title
+                                collection = card.id to card.kind
+                            }
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Matches in Songs & Lyrics",
@@ -3263,10 +5306,13 @@ fun MoodCard(
 @Composable
 fun LibraryScreen(
     signedIn: Boolean,
+    hideExplicit: Boolean = false,
+    podcastsOn: Boolean = false,
     onSelectTrack: (TrackItem, List<TrackItem>, Int) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var downloads by remember { mutableStateOf<List<DownloadedTrack>>(emptyList()) }
     var refreshKey by remember { mutableIntStateOf(0) }
 
@@ -3275,8 +5321,50 @@ fun LibraryScreen(
     var libArtists by remember { mutableStateOf<List<CoreCard>>(emptyList()) }
     var libHistory by remember { mutableStateOf<List<TrackItem>>(emptyList()) }
     var libUploads by remember { mutableStateOf<List<TrackItem>>(emptyList()) }
+    var libPodcasts by remember { mutableStateOf<List<CoreCard>>(emptyList()) }
     var libLoading by remember { mutableStateOf(false) }
     var libError by remember { mutableStateOf<String?>(null) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var uploadStatus by remember { mutableStateOf<String?>(null) }
+    var uploading by remember { mutableStateOf(false) }
+
+    // Upload music: copy the picked files to cache (the core uploads by path),
+    // then hand each to the account's uploads one at a time.
+    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            uploading = true
+            uploadStatus = "Uploading 0/${uris.size}…"
+            scope.launch {
+                var done = 0
+                var firstError: String? = null
+                try {
+                    for (uri in uris) {
+                        val err = withContext(Dispatchers.IO) {
+                            try {
+                                val name = queryDisplayName(context, uri) ?: "upload-${System.currentTimeMillis()}"
+                                val dir = java.io.File(context.cacheDir, "uploads").apply { mkdirs() }
+                                val dest = java.io.File(dir, name)
+                                context.contentResolver.openInputStream(uri)?.use { input ->
+                                    dest.outputStream().use { input.copyTo(it) }
+                                } ?: throw IllegalStateException("Couldn't open $name")
+                                uploadAudioFile(dest.absolutePath)
+                            } catch (e: Exception) {
+                                e.message ?: "upload failed"
+                            }
+                        }
+                        if (err.isNotBlank() && firstError == null) firstError = err
+                        done++
+                        uploadStatus = "Uploading $done/${uris.size}…"
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                }
+                uploading = false
+                uploadStatus = firstError ?: "Uploaded $done song(s) — they appear here once processed"
+                refreshKey++
+            }
+        }
+    }
 
     var collection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var collectionTitle by remember { mutableStateOf("") }
@@ -3291,7 +5379,7 @@ fun LibraryScreen(
         }
     }
 
-    LaunchedEffect(signedIn, refreshKey) {
+    LaunchedEffect(signedIn, refreshKey, podcastsOn, hideExplicit) {
         if (!signedIn) return@LaunchedEffect
         libLoading = true
         libError = null
@@ -3300,8 +5388,9 @@ fun LibraryScreen(
             libPlaylists = lib.playlists
             libAlbums = lib.albums
             libArtists = lib.artists
-            libHistory = lib.history.map { it.toItem() }
-            libUploads = lib.uploads.map { it.toItem() }
+            libHistory = lib.history.map { it.toItem() }.hideExplicitTracks(hideExplicit)
+            libUploads = lib.uploads.map { it.toItem() }.hideExplicitTracks(hideExplicit)
+            libPodcasts = lib.podcasts
             libError = lib.error.takeIf { it.isNotBlank() }
         } catch (e: CancellationException) {
             throw e
@@ -3311,6 +5400,31 @@ fun LibraryScreen(
         libLoading = false
     }
 
+    if (showCreateDialog) {
+        CreatePlaylistDialog(
+            onDismiss = { showCreateDialog = false },
+            onCreate = { title ->
+                showCreateDialog = false
+                scope.launch {
+                    try {
+                        val made = withContext(Dispatchers.IO) { createPlaylist(title, "") }
+                        if (made.error.isBlank()) {
+                            refreshKey++
+                            collectionTitle = title
+                            collection = made.id to "playlist"
+                        } else {
+                            libError = made.error
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        libError = e.message ?: "couldn't create playlist"
+                    }
+                }
+            }
+        )
+    }
+
     if (collection != null) {
         val (id, kind) = collection!!
         CollectionScreen(
@@ -3318,8 +5432,10 @@ fun LibraryScreen(
             id = id,
             kind = kind,
             signedIn = signedIn,
+            hideExplicit = hideExplicit,
             onSelectTrack = onSelectTrack,
-            onBack = { collection = null }
+            onBack = { collection = null },
+            onOpenCollection = { t, i, k -> collectionTitle = t; collection = i to k }
         )
         return
     }
@@ -3387,7 +5503,16 @@ fun LibraryScreen(
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
         item {
-            Text("Your library", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Your library", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (signedIn) {
+                    TextButton(onClick = { showCreateDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New playlist")
+                    }
+                }
+            }
         }
 
         if (!signedIn) {
@@ -3458,17 +5583,68 @@ fun LibraryScreen(
                     }
                 }
             }
+            if (podcastsOn && libPodcasts.isNotEmpty()) {
+                item { Text("Podcasts", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(libPodcasts) { card -> LibraryCard(card) { openCard(card) } }
+                    }
+                }
+            }
             if (libHistory.isNotEmpty()) {
                 item { Text("History", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
                 itemsIndexed(libHistory) { index, track ->
                     TrackRow(track = track, onClick = { onSelectTrack(track, libHistory, index) })
                 }
             }
-            if (libUploads.isNotEmpty()) {
-                item { Text("Uploads", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
-                itemsIndexed(libUploads) { index, track ->
-                    TrackRow(track = track, onClick = { onSelectTrack(track, libUploads, index) })
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Uploads", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(
+                        enabled = !uploading,
+                        onClick = { uploadLauncher.launch(arrayOf("audio/*")) }
+                    ) {
+                        Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Upload music")
+                    }
                 }
+            }
+            if (uploadStatus != null) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (uploading) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(uploadStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (libUploads.isEmpty() && !libLoading) {
+                item {
+                    Text(
+                        "No uploads yet. Upload MP3, M4A, FLAC or OGG files to listen to them here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            itemsIndexed(libUploads) { index, track ->
+                TrackRow(
+                    track = track,
+                    onClick = { onSelectTrack(track, libUploads, index) },
+                    onDeleteUpload = { victim ->
+                        scope.launch {
+                            val err = withContext(Dispatchers.IO) { deleteUpload(victim.uploadEntity) }
+                            if (err.isBlank()) {
+                                refreshKey++
+                            } else {
+                                libError = err
+                            }
+                        }
+                    }
+                )
             }
             if (!libLoading && libPlaylists.isEmpty() && libAlbums.isEmpty() && libArtists.isEmpty() && libHistory.isEmpty() && libUploads.isEmpty()) {
                 item {
@@ -3505,7 +5681,27 @@ fun SettingsScreen(
     onQualityChange: (String) -> Unit,
     accountLabel: String,
     onAccountChange: (String) -> Unit,
-    onOpenLibrary: () -> Unit
+    onOpenLibrary: () -> Unit,
+    autoplay: Boolean = false,
+    onAutoplayChange: (Boolean) -> Unit = {},
+    keepScreenOn: Boolean = false,
+    onKeepScreenOnChange: (Boolean) -> Unit = {},
+    hideExplicit: Boolean = false,
+    onHideExplicitChange: (Boolean) -> Unit = {},
+    restricted: Boolean = false,
+    onRestrictedChange: (Boolean) -> Unit = {},
+    podcastsOn: Boolean = false,
+    onPodcastsChange: (Boolean) -> Unit = {},
+    themeMode: String = "dark",
+    accentHex: String = "#FF0033",
+    onThemeChange: (String, String) -> Unit = { _, _ -> },
+    gapless: Boolean = false,
+    onGaplessChange: (Boolean) -> Unit = {},
+    animBg: Boolean = true,
+    onAnimBgChange: (Boolean) -> Unit = {},
+    themeId: String = "",
+    themeOptions: List<Pair<String, String>> = emptyList(),
+    onThemeIdChange: (String) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var cookie by remember { mutableStateOf("") }
@@ -3650,6 +5846,147 @@ fun SettingsScreen(
             }
         }
         item { Spacer(modifier = Modifier.height(4.dp)) }
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+        item {
+            Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(8.dp)) {
+                    listOf("dark" to "Dark", "light" to "Light", "system" to "Follow system").forEach { (value, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { onThemeChange(value, accentHex) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = themeMode == value, onClick = { onThemeChange(value, accentHex) })
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Accent colour", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ACCENTS.forEach { (hex, name) ->
+                            Box(
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(accentColor(hex))
+                                    .border(if (accentHex == hex) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    .clickable { onThemeChange(themeMode, hex) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (accentHex == hex) {
+                                    Icon(Icons.Default.Check, contentDescription = name, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    if (themeOptions.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Theme", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected = themeId.isBlank(),
+                                    onClick = { onThemeIdChange("") },
+                                    label = { Text("None") }
+                                )
+                            }
+                            items(themeOptions) { (id, themeName) ->
+                                FilterChip(
+                                    selected = themeId == id,
+                                    onClick = { onThemeIdChange(id) },
+                                    label = { Text(themeName) }
+                                )
+                            }
+                        }
+                        Text(
+                            "Themes restyle the dark palette from the desktop presets; picking an accent colour clears the theme.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    SettingsToggleRow("Animated cover background", "The artwork drifts behind the player", animBg, onAnimBgChange)
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+        item {
+            Text("Playback extras", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    SettingsToggleRow("Autoplay", "Continue with song radio when the queue ends", autoplay, onAutoplayChange)
+                    SettingsToggleRow("Gapless playback", "Roll straight into the next song with no gap", gapless, onGaplessChange)
+                    SettingsToggleRow("Keep screen on", "While the player is open and music plays", keepScreenOn, onKeepScreenOnChange)
+                    SettingsToggleRow("Hide explicit songs", "Leave songs marked E out of lists and search", hideExplicit, onHideExplicitChange)
+                    SettingsToggleRow("Restricted Mode", "YouTube's own filter for mature content", restricted, onRestrictedChange)
+                    SettingsToggleRow("Podcasts", "Shows and episodes in your library", podcastsOn, onPodcastsChange)
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+        item {
+            Text("Equalizer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            EqualizerSettingsSection()
+        }
+
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+        item {
+            Text("Network & content", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            ProxySettingsSection()
+        }
+        item {
+            ContentLanguageSection()
+        }
+        if (accountLabel.isNotBlank()) {
+            item {
+                SwitchChannelSection(onAccountChange)
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+        item {
+            Text("Connections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            ListenBrainzSection()
+        }
+        item {
+            TransferSection()
+        }
+
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+        item {
+            Text("About", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            UpdateCheckSection()
+        }
+
+        item { Spacer(modifier = Modifier.height(4.dp)) }
         item {
             Text("More", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
@@ -3658,15 +5995,6 @@ fun SettingsScreen(
         }
         item {
             SettingsRow("Lyrics", "Available from the player screen while a song plays") {}
-        }
-        item {
-            SettingsRow("Recognize Song", "Not available on Android yet")
-        }
-        item {
-            SettingsRow("Sing (Vocal Separation)", "Not available on Android yet")
-        }
-        item {
-            SettingsRow("Cast / AirPlay", "Not available on Android yet")
         }
     }
 }
@@ -3690,40 +6018,150 @@ fun SettingsRow(title: String, subtitle: String, onClick: (() -> Unit)? = null) 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TrackRow(track: TrackItem, onClick: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+fun TrackRow(
+    track: TrackItem,
+    onClick: () -> Unit,
+    onOpenCollection: ((String, String, String) -> Unit)? = null,
+    onDeleteUpload: ((TrackItem) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showMenu by remember { mutableStateOf(false) }
+    var showAddToPlaylist by remember { mutableStateOf(false) }
+    var showDeleteUpload by remember { mutableStateOf(false) }
+    var pinned by remember(track.id) { mutableStateOf(SpeedDialPins.isPinned(context, "song", track.id)) }
+    if (showDeleteUpload) {
+        AlertDialog(
+            onDismissRequest = { showDeleteUpload = false },
+            title = { Text("Delete upload?") },
+            text = { Text("“${track.title}” will be deleted from your uploads. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteUpload = false
+                    onDeleteUpload?.invoke(track)
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteUpload = false }) { Text("Cancel") } }
+        )
+    }
+    if (showAddToPlaylist) {
+        AddToPlaylistDialog(
+            trackId = track.id,
+            onDismiss = { showAddToPlaylist = false },
+            onResult = { err ->
+                showAddToPlaylist = false
+                if (err != null) {
+                    android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    android.widget.Toast.makeText(context, "Added to playlist", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+    Box {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { showMenu = true })
         ) {
-            AsyncThumb(track.thumbUrl, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = track.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AsyncThumb(track.thumbUrl, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (track.explicit) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Text(
+                            "E",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                if (track.duration.isNotBlank()) {
+                    Text(
+                        text = track.duration,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            DropdownMenuItem(
+                text = { Text("Add to playlist") },
+                onClick = {
+                    showMenu = false
+                    showAddToPlaylist = true
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Share") },
+                onClick = {
+                    showMenu = false
+                    shareTrack(context, track)
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (pinned) "Unpin from Speed dial" else "Pin to Speed dial") },
+                onClick = {
+                    showMenu = false
+                    pinned = SpeedDialPins.toggle(context, SpeedDialPin("song", track.id, track.title, track.thumbUrl))
+                    scope.launch {
+                        try { withContext(Dispatchers.IO) { setSpeedDial("song", track.id, pinned) } } catch (e: Exception) { }
+                    }
+                }
+            )
+            if (onDeleteUpload != null && track.uploadEntity.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("Delete upload", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        showMenu = false
+                        showDeleteUpload = true
+                    }
                 )
             }
-            if (track.duration.isNotBlank()) {
-                Text(
-                    text = track.duration,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (onOpenCollection != null && track.artistId.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("View artist") },
+                    onClick = {
+                        showMenu = false
+                        onOpenCollection(track.artist, track.artistId, "artist")
+                    }
+                )
+            }
+            if (onOpenCollection != null && track.albumId.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("View album") },
+                    onClick = {
+                        showMenu = false
+                        onOpenCollection(track.album, track.albumId, "album")
+                    }
                 )
             }
         }

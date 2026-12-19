@@ -115,18 +115,33 @@ impl Api {
             paused_until: Default::default(),
             refusals: Default::default(),
             rotated_at: Default::default(),
-            restricted: Default::default(),
-            locale: Default::default(),
+            // The desktop holds one `Api` and reapplies these from its settings at
+            // launch; Android builds a fresh `Api` per call, so they persist in
+            // the data dir instead (absent files keep the defaults).
+            restricted: std::sync::atomic::AtomicBool::new(
+                std::fs::read_to_string(data_dir.join("restricted_mode")).map(|s| s.trim() == "1").unwrap_or(false),
+            ),
+            locale: RwLock::new({
+                let saved = std::fs::read_to_string(data_dir.join("content_locale")).unwrap_or_default();
+                let mut parts = saved.splitn(2, '\n');
+                Locale::from_codes(parts.next(), parts.next())
+            }),
         }
+    }
+
+    fn data_file(&self, name: &str) -> PathBuf {
+        self.file.parent().map(|d| d.join(name)).unwrap_or_else(|| PathBuf::from(name))
     }
 
     /// Restricted Mode: YouTube leaves out explicit songs and what else it finds mature.
     pub fn set_restricted(&self, on: bool) {
         self.restricted.store(on, Relaxed);
+        let _ = std::fs::write(self.data_file("restricted_mode"), if on { "1" } else { "0" });
     }
 
     pub fn set_locale(&self, locale: Locale) {
         *self.locale.write().unwrap() = locale;
+        let _ = std::fs::write(self.data_file("content_locale"), format!("{}\n{}", locale.hl, locale.gl));
     }
 
     pub fn locale(&self) -> Locale {

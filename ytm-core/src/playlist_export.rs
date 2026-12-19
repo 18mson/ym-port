@@ -33,6 +33,25 @@ impl Format {
         Ok(path)
     }
 
+    /// The export's text, for callers with no file picker (Android shares it instead).
+    pub(crate) fn render(self, playlist: &Collection) -> anyhow::Result<String> {
+        Ok(match self {
+            Self::Csv => {
+                let mut buf: Vec<u8> = Vec::new();
+                write_csv(&mut buf, &playlist.tracks)?;
+                String::from_utf8(buf)?
+            }
+            Self::Json => serde_json::to_string_pretty(&Playlist::from(playlist))?,
+        })
+    }
+
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            Self::Csv => "csv",
+            Self::Json => "json",
+        }
+    }
+
     pub(crate) fn save(self, path: &Path, playlist: &Collection) -> anyhow::Result<()> {
         // Keep the old file if encoding or writing the export fails.
         let temp = path.with_file_name(format!(".ytm-export-{}.tmp", uuid::Uuid::new_v4()));

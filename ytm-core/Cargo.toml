@@ -1,6 +1,6 @@
 [package]
 name = "ytm-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-only"
 
@@ -49,6 +49,7 @@ rubato = "5.1.0"
 rusty-opus = "1.0.2"
 rusty_mp3 = "1.2.5"
 uniffi = "0.28"
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 unicode-normalization = "0.1.26"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

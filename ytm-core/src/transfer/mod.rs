@@ -212,6 +212,31 @@ pub struct Resumable {
 /// A pasted playlist link and what it turned out to be (`None` while it's looked up).
 pub type Lookup = (String, Option<Result<spotify::Entry, String>>);
 
+/// What the transfer engine spawns work on and which account it acts as: the
+/// desktop passes its `backend::Backend`; Android has no Backend actor, so
+/// `lib.rs` builds this from its shared runtime and a fresh `Api` instead.
+/// Only `api()` and `spawn()` are ever used.
+pub struct TransferRuntime {
+    api: Arc<Api>,
+}
+
+impl TransferRuntime {
+    pub fn new(api: Arc<Api>) -> Self {
+        Self { api }
+    }
+
+    pub fn api(&self) -> Arc<Api> {
+        self.api.clone()
+    }
+
+    pub fn spawn<F>(&self, fut: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        crate::runtime().spawn(fut);
+    }
+}
+
 pub struct Transfer {
     pub job: Mutex<Option<Job>>,
     pub account: Mutex<Account>,
@@ -315,7 +340,7 @@ impl Transfer {
     }
 
     /// Sign the Spotify side in or out; `None` signs out.
-    pub fn set_cookie(self: &Arc<Self>, sp_dc: Option<String>, rt: &crate::backend::Backend) {
+    pub fn set_cookie(self: &Arc<Self>, sp_dc: Option<String>, rt: &TransferRuntime) {
         match sp_dc {
             Some(c) => {
                 if let Err(e) = crate::vault::set(VAULT, &self.data_dir, c.as_bytes()) {
@@ -344,7 +369,7 @@ impl Transfer {
     }
 
     /// Read the signed-in Spotify account and its playlists.
-    pub fn load_account(self: &Arc<Self>, rt: &crate::backend::Backend) {
+    pub fn load_account(self: &Arc<Self>, rt: &TransferRuntime) {
         let Some(cookie) = self.cookie() else {
             *self.account.lock().unwrap() = Account::SignedOut;
             return;
@@ -379,14 +404,14 @@ impl Transfer {
     }
 
     /// Read the account the first time something shows it.
-    pub fn ensure_account(self: &Arc<Self>, rt: &crate::backend::Backend) {
+    pub fn ensure_account(self: &Arc<Self>, rt: &TransferRuntime) {
         if matches!(*self.account.lock().unwrap(), Account::Unknown) {
             self.load_account(rt);
         }
     }
 
     /// Look up a pasted playlist link (once per link), so the page can show what it is.
-    pub fn look_up(self: &Arc<Self>, rt: &crate::backend::Backend, link: &str) {
+    pub fn look_up(self: &Arc<Self>, rt: &TransferRuntime, link: &str) {
         let link = link.trim().to_owned();
         {
             let mut slot = self.lookup.lock().unwrap();
@@ -485,7 +510,7 @@ impl Transfer {
     /// Open a song that matched for a change: it joins the review (its current match is
     /// kept unless another is picked) and its alternatives are searched. Returns its place
     /// in the review.
-    pub fn edit_match(self: &Arc<Self>, rt: &crate::backend::Backend, index: usize) -> Option<usize> {
+    pub fn edit_match(self: &Arc<Self>, rt: &TransferRuntime, index: usize) -> Option<usize> {
         let track = {
             let mut guard = self.job.lock().unwrap();
             let job = guard.as_mut()?;
@@ -523,11 +548,11 @@ impl Transfer {
     /// destination, otherwise it starts over.
     /// `sync`: keep the new playlist in sync with Spotify afterwards (a resumed transfer
     /// keeps what it was started with).
-    pub fn start(self: &Arc<Self>, rt: &crate::backend::Backend, source: Source, dest: Dest, resume: bool, sync: bool) {
+    pub fn start(self: &Arc<Self>, rt: &TransferRuntime, source: Source, dest: Dest, resume: bool, sync: bool) {
         self.start_with(rt, source, dest, resume, sync, false);
     }
 
-    fn start_with(self: &Arc<Self>, rt: &crate::backend::Backend, source: Source, dest: Dest, resume: bool, sync: bool, review: bool) {
+    fn start_with(self: &Arc<Self>, rt: &TransferRuntime, source: Source, dest: Dest, resume: bool, sync: bool, review: bool) {
         if self.running() || self.checking.lock().unwrap().is_some() {
             return;
         }

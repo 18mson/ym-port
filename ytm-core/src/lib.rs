@@ -22,12 +22,14 @@ pub mod heatmap;
 pub mod hls;
 pub mod hook;
 pub mod innertube;
+pub mod jam;
 #[cfg(not(target_os = "android"))]
 pub mod jsc;
 #[cfg(target_os = "android")]
 #[path = "jsc_android.rs"]
 pub mod jsc;
 pub mod link;
+pub mod listenbrainz;
 pub mod locale;
 pub mod lyrics;
 pub mod lyrics_cache;
@@ -39,6 +41,9 @@ pub mod playlist_export;
 pub mod proxy;
 pub mod quality;
 pub mod recognize;
+#[cfg(test)]
+pub mod scrobble_tests;
+pub mod scrobble_store;
 pub mod sing;
 pub mod sources;
 pub mod sponsorblock;
@@ -188,6 +193,13 @@ pub struct CoreTrack {
     pub artist_id: String,
     /// The album's browse id, when the listing named one.
     pub album_id: String,
+    /// Marked explicit (the "E" badge).
+    pub explicit: bool,
+    /// This row's playlist entry id (`setVideoId`), for remove/move in an owned
+    /// playlist; empty outside one.
+    pub set_id: String,
+    /// The delete-upload entity id when this is one of the account's uploads.
+    pub upload_entity: String,
 }
 
 /// A page of tracks plus the failure reason, when there was one: an empty
@@ -270,6 +282,8 @@ pub struct CoreLibrary {
     pub artists: Vec<CoreCard>,
     pub history: Vec<CoreTrack>,
     pub uploads: Vec<CoreTrack>,
+    /// Saved podcast shows (only when podcasts are turned on).
+    pub podcasts: Vec<CoreCard>,
     pub error: String,
 }
 
@@ -319,6 +333,11 @@ pub struct CoreComment {
     pub text: String,
     pub likes: String,
     pub time_text: String,
+    /// Whether the signed-in account has liked this comment.
+    pub liked: bool,
+    /// `comment/perform_comment_action` action tokens (empty signed out).
+    pub like_action: String,
+    pub unlike_action: String,
 }
 
 #[derive(uniffi::Record)]
@@ -382,6 +401,9 @@ fn track_to_core(t: &model::Track) -> CoreTrack {
         album: t.album.as_ref().map(|l| l.name.clone()).unwrap_or_default(),
         artist_id: t.first_artist_id().map(str::to_owned).unwrap_or_default(),
         album_id: t.album.as_ref().and_then(|l| l.id.clone()).unwrap_or_default(),
+        explicit: t.explicit,
+        set_id: String::new(),
+        upload_entity: ytm::upload_entity(&t.id).unwrap_or_default(),
     }
 }
 
@@ -480,13 +502,28 @@ pub fn fetch_collection_tracks(id: String, kind: String) -> TrackPage {
     runtime().block_on(async move {
         let api = ytmapi::Api::new(&data_dir());
         let auth = api.account().is_some();
-        let found = match kind.trim() {
-            "album" => ytm::album(&api, &id).await.map(|c| c.tracks),
-            "artist" => ytm::artist(&api, &id, auth).await.map(|p| p.top),
-            _ => ytm::playlist(&api, &id, auth, None).await.map(|c| c.tracks),
+        // A playlist keeps its rows as they are (duplicates included, each with
+        // its own `set_ids` entry) so an owned playlist can be edited row by row;
+        // albums and artists are deduped as before.
+        let found: anyhow::Result<(Vec<model::Track>, Vec<Option<String>>)> = match kind.trim() {
+            "album" => ytm::album(&api, &id).await.map(|c| (c.tracks, Vec::new())),
+            "artist" => ytm::artist(&api, &id, auth).await.map(|p| (p.top, Vec::new())),
+            _ => ytm::playlist(&api, &id, auth, None).await.map(|c| (c.tracks, c.set_ids)),
         };
         match found {
-            Ok(tracks) => TrackPage { tracks: dedupe(tracks.iter().map(track_to_core).collect()), error: String::new(), continuation: String::new() },
+            Ok((tracks, set_ids)) => {
+                let with_ids: Vec<CoreTrack> = tracks
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        let mut core = track_to_core(t);
+                        core.set_id = set_ids.get(i).and_then(|s| s.clone()).unwrap_or_default();
+                        core
+                    })
+                    .collect();
+                let tracks = if set_ids.is_empty() { dedupe(with_ids) } else { with_ids };
+                TrackPage { tracks, error: String::new(), continuation: String::new() }
+            }
             Err(e) => TrackPage { tracks: Vec::new(), error: format!("{e:#}"), continuation: String::new() },
         }
     })
@@ -582,6 +619,7 @@ pub fn fetch_library() -> CoreLibrary {
                 artists: Vec::new(),
                 history: Vec::new(),
                 uploads: Vec::new(),
+                podcasts: Vec::new(),
                 error: "Sign-in required".into(),
             };
         }
@@ -608,7 +646,8 @@ pub fn fetch_library() -> CoreLibrary {
         let artists = to_cards(ytm::subscribed_artists(&api).await);
         let history = to_tracks(ytm::history(&api).await);
         let uploads = to_tracks(ytm::uploads(&api).await);
-        CoreLibrary { playlists, albums, artists, history, uploads, error: String::new() }
+        let podcasts = if ytm::podcasts() { to_cards(ytm::saved_podcasts(&api).await) } else { Vec::new() };
+        CoreLibrary { playlists, albums, artists, history, uploads, podcasts, error: String::new() }
     })
 }
 
@@ -1086,6 +1125,9 @@ fn find_comments(v: &serde_json::Value, out: &mut Vec<CoreComment>) {
                         text,
                         likes: c.get("likeCount").map(json_texts).unwrap_or_default(),
                         time_text: c.get("publishedTimeText").map(json_texts).unwrap_or_default(),
+                        liked: false,
+                        like_action: String::new(),
+                        unlike_action: String::new(),
                     });
                 }
                 // Replies nest under this thread; its own renderer is parsed above.
@@ -1102,6 +1144,94 @@ fn find_comments(v: &serde_json::Value, out: &mut Vec<CoreComment>) {
         }
         _ => {}
     }
+}
+
+/// The current comments format: view models whose parts (the comment itself,
+/// its toolbar state and the like/unlike commands) live as entities in the
+/// response's `entityBatchUpdate` mutations, keyed from the view model —
+/// the same resolution `ui/comments.rs` does on the desktop. Appended only
+/// when the legacy renderer found nothing.
+fn find_comments_vm(v: &serde_json::Value) -> Vec<CoreComment> {
+    fn collect<'a>(x: &'a serde_json::Value, out: &mut Vec<&'a serde_json::Value>) {
+        match x {
+            serde_json::Value::Object(m) => {
+                if let Some(arr) = m.get("mutations").and_then(|x| x.as_array()) {
+                    out.extend(arr.iter());
+                }
+                for child in m.values() {
+                    collect(child, out);
+                }
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|c| collect(c, out)),
+            _ => {}
+        }
+    }
+    fn go(x: &serde_json::Value, muts: &[&serde_json::Value], out: &mut Vec<CoreComment>) {
+        match x {
+            serde_json::Value::Object(m) => {
+                if let Some(vm) = m.get("commentViewModel") {
+                    if let Some(body) = vm_to_comment(vm, muts) {
+                        if !body.text.trim().is_empty() && !out.iter().any(|c| c.id == body.id && !body.id.is_empty()) {
+                            out.push(body);
+                        }
+                    }
+                    // A thread's replies nest under it; they are found by the
+                    // same walk, so keep descending either way.
+                }
+                for child in m.values() {
+                    go(child, muts, out);
+                }
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|c| go(c, muts, out)),
+            _ => {}
+        }
+    }
+    let mut muts: Vec<&serde_json::Value> = Vec::new();
+    collect(v, &mut muts);
+    let mut out = Vec::new();
+    go(v, &muts, &mut out);
+    out
+}
+
+fn vm_to_comment(vm: &serde_json::Value, muts: &[&serde_json::Value]) -> Option<CoreComment> {
+    if vm["commentKey"].is_null() && !vm["commentViewModel"].is_null() {
+        return vm_to_comment(&vm["commentViewModel"], muts);
+    }
+    let text = |x: &serde_json::Value| x.as_str().unwrap_or_default().to_owned();
+    let by_key = |k: &serde_json::Value| -> Option<&serde_json::Value> {
+        let key = k.as_str()?;
+        muts.iter().find(|m| m["entityKey"] == key).map(|m| &m["payload"])
+    };
+    let entity = by_key(&vm["commentKey"]).map(|p| &p["commentEntityPayload"]).filter(|e| !e.is_null());
+    let e = entity.unwrap_or(vm);
+    let state = by_key(&vm["toolbarStateKey"]).map(|t| &t["engagementToolbarStateEntityPayload"]);
+    let liked = state.is_some_and(|t| t["likeState"] == "TOOLBAR_LIKE_STATE_LIKED");
+    let surface = by_key(&vm["toolbarSurfaceKey"]).map(|p| &p["engagementToolbarSurfaceEntityPayload"]);
+    let action = |k: &str| {
+        surface
+            .and_then(|p| p[k]["innertubeCommand"]["performCommentActionEndpoint"]["action"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let likes = if liked {
+        text(&e["toolbar"]["likeCountLiked"])
+    } else {
+        text(&e["toolbar"]["likeCountNotliked"])
+    };
+    let body = text(&e["properties"]["content"]["content"]);
+    if body.trim().is_empty() && e["properties"]["content"]["content"].is_null() {
+        return None;
+    }
+    Some(CoreComment {
+        id: text(&vm["commentId"]),
+        author: text(&e["author"]["displayName"]),
+        text: body,
+        likes,
+        time_text: text(&e["properties"]["publishedTime"]),
+        liked,
+        like_action: action("likeCommand"),
+        unlike_action: action("unlikeCommand"),
+    })
 }
 
 fn find_continuation(v: &serde_json::Value) -> Option<String> {
@@ -1129,6 +1259,9 @@ fn find_continuation(v: &serde_json::Value) -> Option<String> {
 fn comments_page_from(v: &serde_json::Value) -> CoreCommentPage {
     let mut items = Vec::new();
     find_comments(v, &mut items);
+    if items.is_empty() {
+        items = find_comments_vm(v);
+    }
     CoreCommentPage {
         items,
         continuation: find_continuation(v).unwrap_or_default(),
@@ -2017,6 +2150,1397 @@ async fn handle_proxy_conn(mut socket: tokio::net::TcpStream) {
     .await;
 }
 
+// ---------------------------------------------------------------------------
+// Playlist managing, search extras, explore, channels, links, export, proxy,
+// content language, restricted mode and ListenBrainz — the parts of the
+// desktop backend (`backend.rs::Req`) the first Android cut did not surface.
+
+#[derive(uniffi::Record)]
+pub struct CoreIdResult {
+    pub id: String,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreSuggestion {
+    pub text: String,
+    /// Removes a past search from the account's history; empty for plain terms.
+    pub forget: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreSuggestions {
+    pub items: Vec<CoreSuggestion>,
+    pub cards: Vec<CoreCard>,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreScopedSearch {
+    pub tracks: Vec<CoreTrack>,
+    pub episodes: Vec<CoreTrack>,
+    pub cards: Vec<CoreCard>,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreCharts {
+    pub top: Vec<CoreTrack>,
+    pub playlists: Vec<CoreCard>,
+    pub artist_ids: Vec<String>,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreCards {
+    pub cards: Vec<CoreCard>,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreChannel {
+    pub name: String,
+    pub handle: String,
+    pub has_channel: bool,
+    /// Empty for the Google account's own channel.
+    pub page_id: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreChannels {
+    pub channels: Vec<CoreChannel>,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreResolved {
+    /// "song", "album", "playlist" or "artist".
+    pub kind: String,
+    pub id: String,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreExport {
+    pub text: String,
+    pub filename: String,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreScrobbleStatus {
+    pub user: String,
+    pub server: String,
+}
+
+/// Create a playlist, optionally seeded with one song. Returns its id.
+#[uniffi::export]
+pub fn create_playlist(title: String, first_video_id: String) -> CoreIdResult {
+    let title = title.trim().to_owned();
+    let first = first_video_id.trim().to_owned();
+    if title.is_empty() {
+        return CoreIdResult { id: String::new(), error: "playlist title is empty".into() };
+    }
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let made = if first.is_empty() {
+            ytm::create_playlist(&api, &title, None).await
+        } else {
+            ytm::create_playlist_with(&api, &title, &[first]).await
+        };
+        match made {
+            Ok(id) => CoreIdResult { id, error: String::new() },
+            Err(e) => CoreIdResult { id: String::new(), error: format!("{e:#}") },
+        }
+    })
+}
+
+/// Rename/redescribe an owned playlist. `privacy` is "public"/"private", or
+/// empty to leave it unchanged.
+#[uniffi::export]
+pub fn edit_playlist(id: String, title: String, description: String, privacy: String) -> String {
+    let (id, title, description) = (id.trim().to_owned(), title, description);
+    let privacy = privacy.trim().to_owned();
+    let privacy = (!privacy.is_empty()).then_some(privacy);
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::edit_playlist(&api, &id, &title, &description, privacy.as_deref()).await)
+    })
+}
+
+#[uniffi::export]
+pub fn delete_playlist(id: String) -> String {
+    let id = id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::delete_playlist(&api, &id).await)
+    })
+}
+
+/// Add songs to a playlist. `duplicates` is "ask" (the desktop default),
+/// "skip" or "add"; returns "duplicates" when "ask" found some already there.
+#[uniffi::export]
+pub fn add_to_playlist(playlist_id: String, video_ids: Vec<String>, duplicates: String) -> String {
+    let playlist_id = playlist_id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let mode = match duplicates.trim() {
+            "skip" => ytm::Duplicates::Skip,
+            "add" => ytm::Duplicates::Add,
+            _ => ytm::Duplicates::Ask,
+        };
+        match ytm::add_videos(&api, &playlist_id, &video_ids, mode).await {
+            Ok(true) => String::new(),
+            Ok(false) => "duplicates".into(),
+            Err(e) => format!("{e:#}"),
+        }
+    })
+}
+
+/// Ids of the signed-in account's playlists that already contain a song.
+#[uniffi::export]
+pub fn playlists_containing(video_id: String) -> Vec<String> {
+    let video_id = video_id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        ytm::playlists_with(&api, &video_id).await.unwrap_or_default().into_iter().collect()
+    })
+}
+
+/// Remove rows from an owned playlist, by parallel `set_ids`/`video_ids` lists.
+#[uniffi::export]
+pub fn remove_from_playlist(playlist_id: String, set_ids: Vec<String>, video_ids: Vec<String>) -> String {
+    let playlist_id = playlist_id.trim().to_owned();
+    let items: Vec<(String, String)> = set_ids.into_iter().zip(video_ids).collect();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::remove_videos(&api, &playlist_id, &items).await)
+    })
+}
+
+/// Move a playlist row (`set_id`) to just before `before_set_id`, or to the
+/// end when that is empty.
+#[uniffi::export]
+pub fn move_in_playlist(playlist_id: String, set_id: String, before_set_id: String) -> String {
+    let (playlist_id, set_id, before) = (playlist_id.trim().to_owned(), set_id.trim().to_owned(), before_set_id.trim().to_owned());
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::move_video(&api, &playlist_id, &set_id, (!before.is_empty()).then_some(before.as_str())).await)
+    })
+}
+
+/// Search-box suggestions: terms (past searches first when signed in) and the
+/// songs/artists/albums they most likely mean, as the desktop shows them.
+#[uniffi::export]
+pub fn fetch_suggestions(query: String) -> CoreSuggestions {
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let auth = api.account().is_some();
+        match ytm::suggestions(&api, &query, auth).await {
+            Ok((terms, cards)) => CoreSuggestions {
+                items: terms
+                    .into_iter()
+                    .map(|s| CoreSuggestion { text: s.text, forget: s.forget.unwrap_or_default() })
+                    .collect(),
+                cards: cards.iter().map(card_to_core).collect(),
+                error: String::new(),
+            },
+            Err(e) => CoreSuggestions { items: Vec::new(), cards: Vec::new(), error: format!("{e:#}") },
+        }
+    })
+}
+
+/// Remove one past search from the account's search history.
+#[uniffi::export]
+pub fn forget_suggestion(token: String) -> String {
+    let token = token.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::forget_search(&api, &token).await)
+    })
+}
+
+/// Search only your library (`scope` "library") or your uploads ("uploads").
+#[uniffi::export]
+pub fn search_in_scope(query: String, scope: String) -> CoreScopedSearch {
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let scope = if scope.trim() == "uploads" { ytm::Scope::Uploads } else { ytm::Scope::Library };
+        match ytm::search_in(&api, &query, scope).await {
+            Ok(r) => CoreScopedSearch {
+                tracks: dedupe(r.tracks.iter().map(track_to_core).collect()),
+                episodes: dedupe(r.episodes.iter().map(track_to_core).collect()),
+                cards: r.cards.iter().map(card_to_core).collect(),
+                error: String::new(),
+            },
+            Err(e) => CoreScopedSearch { tracks: Vec::new(), episodes: Vec::new(), cards: Vec::new(), error: format!("{e:#}") },
+        }
+    })
+}
+
+/// The charts page: most-played songs and chart playlists for the content
+/// language's country (Settings › Song info on the desktop).
+#[uniffi::export]
+pub fn fetch_charts() -> CoreCharts {
+    runtime().block_on(async {
+        let api = ytmapi::Api::new(&data_dir());
+        match ytm::charts(&api).await {
+            Ok(c) => CoreCharts {
+                top: dedupe(c.top.iter().map(track_to_core).collect()),
+                playlists: c.playlists.iter().map(card_to_core).collect(),
+                artist_ids: c.artists,
+                error: String::new(),
+            },
+            Err(e) => CoreCharts { top: Vec::new(), playlists: Vec::new(), artist_ids: Vec::new(), error: format!("{e:#}") },
+        }
+    })
+}
+
+/// New album releases.
+#[uniffi::export]
+pub fn fetch_new_albums() -> CoreCards {
+    runtime().block_on(async {
+        let api = ytmapi::Api::new(&data_dir());
+        let auth = api.account().is_some();
+        match ytm::new_albums(&api, auth).await {
+            Ok(cards) => CoreCards { cards: cards.iter().map(card_to_core).collect(), error: String::new() },
+            Err(e) => CoreCards { cards: Vec::new(), error: format!("{e:#}") },
+        }
+    })
+}
+
+#[uniffi::export]
+pub fn podcasts_enabled() -> bool {
+    ytm::podcasts()
+}
+
+/// Turn podcasts (shows and episodes in the library) on or off; persisted
+/// here because this library builds a fresh `Api` per call.
+#[uniffi::export]
+pub fn set_podcasts_enabled(on: bool) {
+    ytm::set_podcasts(on);
+    let _ = std::fs::write(data_dir().join("podcasts"), if on { "1" } else { "0" });
+}
+
+/// The account's channels for the switcher (Settings › Account on the desktop).
+#[uniffi::export]
+pub fn fetch_channels() -> CoreChannels {
+    runtime().block_on(async {
+        let api = ytmapi::Api::new(&data_dir());
+        match ytm::channels(&api).await {
+            Ok(list) => CoreChannels {
+                channels: list
+                    .into_iter()
+                    .map(|c| CoreChannel {
+                        name: c.name,
+                        handle: c.handle.unwrap_or_default(),
+                        has_channel: c.has_channel,
+                        page_id: c.page_id.unwrap_or_default(),
+                    })
+                    .collect(),
+                error: String::new(),
+            },
+            Err(e) => CoreChannels { channels: Vec::new(), error: format!("{e:#}") },
+        }
+    })
+}
+
+/// Act as another of the account's channels (`page_id` empty = the account's own).
+#[uniffi::export]
+pub fn switch_channel(page_id: String) -> String {
+    let page_id = page_id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let epoch = api.epoch();
+        match api.switch_channel((!page_id.is_empty()).then_some(page_id), epoch) {
+            Ok(_) => String::new(),
+            Err(e) => format!("{e:#}"),
+        }
+    })
+}
+
+/// Forget a song's manually picked lyrics, back to the automatic sources.
+#[uniffi::export]
+pub fn clear_custom_lyrics(video_id: String) -> String {
+    let video_id = video_id.trim().to_owned();
+    runtime().block_on(async move {
+        let client = lyrics::Client::new(proxy::http(), &data_dir());
+        match client.clear_custom(&video_id) {
+            Ok(()) => {
+                client.invalidate_recent(&video_id);
+                downloads::save_lyrics(&video_id, &lyrics::LyricsSet::default());
+                String::new()
+            }
+            Err(e) => format!("{e:#}"),
+        }
+    })
+}
+
+/// What a pasted/opened link points at: a song, album, playlist or artist.
+/// Parses locally first (like a desktop paste); only unknown forms ask YouTube.
+#[uniffi::export]
+pub fn resolve_link(url: String) -> CoreResolved {
+    use link::Link;
+    let url = url.trim().to_owned();
+    let from_target = |t: model::Target| match t {
+        model::Target::Song(track) => CoreResolved { kind: "song".into(), id: track.id, error: String::new() },
+        model::Target::Album(id) => CoreResolved { kind: "album".into(), id, error: String::new() },
+        model::Target::Playlist(id) => CoreResolved { kind: "playlist".into(), id, error: String::new() },
+        model::Target::Artist(id) => CoreResolved { kind: "artist".into(), id, error: String::new() },
+    };
+    match link::parse(&url) {
+        Some(Link::Song { id, .. }) => CoreResolved { kind: "song".into(), id, error: String::new() },
+        Some(Link::Page(target)) => from_target(target),
+        _ => runtime().block_on(async move {
+            let api = ytmapi::Api::new(&data_dir());
+            match ytm::resolve(&api, &url).await {
+                Ok(Some(target)) => from_target(target),
+                Ok(None) => CoreResolved { kind: String::new(), id: String::new(), error: "link not recognised".into() },
+                Err(e) => CoreResolved { kind: String::new(), id: String::new(), error: format!("{e:#}") },
+            }
+        }),
+    }
+}
+
+/// A playlist's metadata as CSV or JSON text (the desktop writes it to a file
+/// picked by the user; Android shares/saves the text instead).
+#[uniffi::export]
+pub fn export_playlist(id: String, title: String, format: String) -> CoreExport {
+    let id = id.trim().to_owned();
+    let fmt = if format.trim() == "json" { playlist_export::Format::Json } else { playlist_export::Format::Csv };
+    let ext = fmt.extension();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let auth = api.account().is_some();
+        let epoch = api.epoch();
+        let run = async {
+            let playlist = playlist_export::fetch(&api, &id, auth, epoch).await?;
+            let text = fmt.render(&playlist)?;
+            let name = downloads::safe_name(&playlist.title, 80);
+            let name = if name.is_empty() { "playlist" } else { &name };
+            anyhow::Ok(format!("{name}.{ext}\n{text}"))
+        };
+        match run.await {
+            Ok(body) => {
+                let (filename, text) = body.split_once('\n').unwrap_or(("playlist.csv", &body));
+                CoreExport { text: text.to_owned(), filename: filename.to_owned(), error: String::new() }
+            }
+            Err(e) => CoreExport { text: String::new(), filename: format!("playlist.{ext}"), error: format!("{e:#}") },
+        }
+    })
+}
+
+/// The proxy setting: "off", "system", or the custom address itself.
+#[uniffi::export]
+pub fn proxy_setting() -> String {
+    match proxy::load(&data_dir()) {
+        proxy::Setting::Off => "off".into(),
+        proxy::Setting::System => "system".into(),
+        proxy::Setting::Custom(u) => format!("custom:{u}"),
+    }
+}
+
+/// Save a proxy setting (`mode` "off"/"system"/"custom" with `url`) and apply
+/// it at once. Returns "" or the reason it was refused.
+#[uniffi::export]
+pub fn set_proxy(mode: String, url: String) -> String {
+    let setting = match mode.trim() {
+        "off" => proxy::Setting::Off,
+        "custom" => proxy::Setting::Custom(url.trim().to_owned()),
+        _ => proxy::Setting::System,
+    };
+    match proxy::save(&data_dir(), &setting) {
+        Ok(()) => {
+            proxy::set_active(setting);
+            String::new()
+        }
+        Err(e) => format!("{e:#}"),
+    }
+}
+
+/// YouTube Restricted Mode: leaves explicit songs (and more) out of answers.
+#[uniffi::export]
+pub fn set_restricted_mode(on: bool) {
+    ytmapi::Api::new(&data_dir()).set_restricted(on);
+}
+
+#[uniffi::export]
+pub fn restricted_mode() -> bool {
+    std::fs::read_to_string(data_dir().join("restricted_mode")).map(|s| s.trim() == "1").unwrap_or(false)
+}
+
+/// The content language/country codes song titles and shelves come in.
+#[uniffi::export]
+pub fn content_locale() -> String {
+    let l = ytmapi::Api::new(&data_dir()).locale();
+    format!("{}\n{}", l.hl, l.gl)
+}
+
+/// Set the content language (and country), as Settings › Song info does. The
+/// codes are validated against YouTube's own lists; unknown ones are ignored.
+#[uniffi::export]
+pub fn set_content_locale(hl: String, gl: String) -> String {
+    if locale::language(hl.trim()).is_none() {
+        return format!("unknown language code: {hl}");
+    }
+    if locale::country(gl.trim()).is_none() {
+        return format!("unknown country code: {gl}");
+    }
+    ytmapi::Api::new(&data_dir()).set_locale(locale::Locale::from_codes(Some(hl.trim()), Some(gl.trim())));
+    String::new()
+}
+
+/// The language codes YouTube offers, "code|label" per entry, for pickers.
+#[uniffi::export]
+pub fn content_languages() -> Vec<String> {
+    locale::LANGUAGES.iter().map(|l| format!("{}|{}", l.0, locale::language_label(l))).collect()
+}
+
+/// The country codes YouTube offers, "code|name" per entry, for pickers.
+#[uniffi::export]
+pub fn content_countries() -> Vec<String> {
+    locale::COUNTRIES.iter().map(|c| format!("{}|{}", c.0, c.1)).collect()
+}
+
+fn listenbrainz_listen(video_id: &str, title: &str, artist: &str, album: &str, duration_secs: i64, started_unix: i64) -> listenbrainz::Listen {
+    listenbrainz::Listen {
+        artist: artist.trim().to_owned(),
+        track: title.trim().to_owned(),
+        album: (!album.trim().is_empty()).then(|| album.trim().to_owned()),
+        duration: (duration_secs > 0).then_some(duration_secs as u32),
+        timestamp: if started_unix > 0 { started_unix } else { unix_secs() as i64 },
+        video_id: video_id.trim().to_owned(),
+    }
+}
+
+/// Connect ListenBrainz with a user token (and optional other server address).
+/// Returns the account name, or "error: …".
+#[uniffi::export]
+pub fn listenbrainz_connect(token: String, server: String) -> String {
+    runtime().block_on(async move {
+        match listenbrainz::connect(&proxy::http(), &server, &token).await {
+            Ok(name) => name,
+            Err(e) => format!("error: {e:#}"),
+        }
+    })
+}
+
+#[uniffi::export]
+pub fn listenbrainz_status() -> CoreScrobbleStatus {
+    CoreScrobbleStatus {
+        user: listenbrainz::user().unwrap_or_default(),
+        server: listenbrainz::server().unwrap_or_default(),
+    }
+}
+
+#[uniffi::export]
+pub fn listenbrainz_disconnect() {
+    listenbrainz::sign_out();
+}
+
+/// Tell ListenBrainz what started playing ("playing now").
+#[uniffi::export]
+pub fn scrobble_now_playing(video_id: String, title: String, artist: String, album: String, duration_secs: i64) {
+    if listenbrainz::user().is_none() {
+        return;
+    }
+    let listen = listenbrainz_listen(&video_id, &title, &artist, &album, duration_secs, 0);
+    let fut = listenbrainz::now_playing(&proxy::http(), &listen);
+    runtime().spawn(fut);
+}
+
+/// Submit a listen that reached the half-length / four-minute mark.
+#[uniffi::export]
+pub fn scrobble_listen(video_id: String, title: String, artist: String, album: String, duration_secs: i64, started_unix: i64) {
+    if listenbrainz::user().is_none() {
+        return;
+    }
+    let listen = listenbrainz_listen(&video_id, &title, &artist, &album, duration_secs, started_unix);
+    let fut = listenbrainz::listen(&proxy::http(), listen);
+    runtime().spawn(fut);
+}
+
+// ---------------------------------------------------------------------------
+// Tier 1 leftovers from the desktop: playlist cover picture, uploads,
+// comment likes, playlist sort orders, collaboration and Speed-dial pins.
+
+#[derive(uniffi::Record)]
+pub struct CoreSortOption {
+    pub name: String,
+    pub on: bool,
+    pub manual: bool,
+    /// The `browse/edit_playlist` actions JSON that saves this order.
+    pub actions_json: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreSortOptions {
+    pub items: Vec<CoreSortOption>,
+    pub error: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CoreCollaboration {
+    pub on: bool,
+    pub allow_new: bool,
+    pub invite_link: String,
+    pub private: bool,
+    pub collaborators: Vec<String>,
+    pub error: String,
+}
+
+/// An owned playlist's sort orders (title, artist, recently added, …), as the
+/// desktop's sort menu offers them.
+#[uniffi::export]
+pub fn fetch_playlist_sorts(id: String) -> CoreSortOptions {
+    let id = id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let auth = api.account().is_some();
+        match ytm::playlist(&api, &id, auth, None).await {
+            Ok(c) => CoreSortOptions {
+                items: c
+                    .sorts
+                    .into_iter()
+                    .map(|s| CoreSortOption { name: s.name, on: s.on, manual: s.manual, actions_json: s.actions.to_string() })
+                    .collect(),
+                error: String::new(),
+            },
+            Err(e) => CoreSortOptions { items: Vec::new(), error: format!("{e:#}") },
+        }
+    })
+}
+
+/// Save one of a playlist's sort orders.
+#[uniffi::export]
+pub fn apply_playlist_sort(id: String, actions_json: String) -> String {
+    let id = id.trim().to_owned();
+    let actions: serde_json::Value = match serde_json::from_str(&actions_json) {
+        Ok(v) => v,
+        Err(e) => return format!("bad sort actions: {e}"),
+    };
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::sort_playlist(&api, &id, actions).await)
+    })
+}
+
+/// Set an owned playlist's cover picture from JPEG bytes (the desktop's
+/// pencil on its artwork), as `backend.rs` does for `CoverChange::Set`.
+#[uniffi::export]
+pub fn set_playlist_cover(id: String, jpeg: Vec<u8>) -> String {
+    let id = id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let session = match api.account() {
+            Some(s) => s,
+            None => return "sign in to change the picture".into(),
+        };
+        let run = async {
+            let blob = session.upload_playlist_cover(&proxy::http(), &id, jpeg).await?;
+            ytm::set_playlist_cover(&api, &id, &blob).await
+        };
+        write_result(run.await)
+    })
+}
+
+#[uniffi::export]
+pub fn remove_playlist_cover(id: String) -> String {
+    let id = id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::remove_playlist_cover(&api, &id).await)
+    })
+}
+
+/// Upload one audio file from `path` to the account's uploads.
+#[uniffi::export]
+pub fn upload_audio_file(path: String) -> String {
+    let path = std::path::PathBuf::from(path.trim());
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let session = match api.account() {
+            Some(s) => s,
+            None => return "sign in to upload music".into(),
+        };
+        write_result(session.upload(&proxy::http(), &path).await)
+    })
+}
+
+/// Delete one of the account's uploaded songs, by its entity id
+/// (`CoreTrack.upload_entity`).
+#[uniffi::export]
+pub fn delete_upload(entity: String) -> String {
+    let entity = entity.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::delete_upload(&api, &entity).await)
+    })
+}
+
+/// Like or unlike a comment, by the action token its page carried
+/// (`CoreComment.like_action` / `unlike_action`).
+#[uniffi::export]
+pub fn perform_comment_action(action: String) -> String {
+    let action = action.trim().to_owned();
+    if action.is_empty() {
+        return "no comment action".into();
+    }
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let auth = api.account().is_some();
+        write_result(api.call("comment/perform_comment_action", serde_json::json!({ "actions": [action] }), auth).await.map(|_| ()))
+    })
+}
+
+/// An owned playlist's collaboration state and invite link.
+#[uniffi::export]
+pub fn fetch_collaboration(id: String) -> CoreCollaboration {
+    let id = id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        match ytm::collaboration(&api, &id).await {
+            Ok(c) => CoreCollaboration {
+                on: c.on,
+                allow_new: c.allow_new,
+                invite_link: c.invite_link.unwrap_or_default(),
+                private: c.private,
+                collaborators: c.collaborators,
+                error: String::new(),
+            },
+            Err(e) => CoreCollaboration {
+                on: false,
+                allow_new: false,
+                invite_link: String::new(),
+                private: false,
+                collaborators: Vec::new(),
+                error: format!("{e:#}"),
+            },
+        }
+    })
+}
+
+/// Change collaboration: "on"/"off" (collaborate switch) or
+/// "allow"/"disallow" (let new collaborators join).
+#[uniffi::export]
+pub fn set_collaboration(id: String, change: String) -> String {
+    let id = id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let run = async {
+            let c = ytm::collaboration(&api, &id).await?;
+            let change = match change.trim() {
+                "on" => ytm::CollabChange::Collaborate(true),
+                "off" => ytm::CollabChange::Collaborate(false),
+                "allow" => ytm::CollabChange::AllowNew(true),
+                "disallow" => ytm::CollabChange::AllowNew(false),
+                other => anyhow::bail!("unknown collaboration change: {other}"),
+            };
+            ytm::set_collaboration(&api, &c, change).await
+        };
+        write_result(run.await)
+    })
+}
+
+fn speed_dial_target(kind: &str, id: &str) -> Option<model::Target> {
+    let id = id.trim().to_owned();
+    if id.is_empty() {
+        return None;
+    }
+    Some(match kind.trim() {
+        "album" => model::Target::Album(id),
+        "playlist" => model::Target::Playlist(id),
+        "artist" => model::Target::Artist(id),
+        _ => model::Target::Song(model::Track { id, ..Default::default() }),
+    })
+}
+
+/// Whether an item is pinned to the Speed dial (Listen again): 1 yes, 0 no,
+/// -1 unknown (no Listen again card has carried its pin toggle this run).
+#[uniffi::export]
+pub fn speed_dial_state(kind: String, id: String) -> i64 {
+    if kind.trim() == "song" {
+        return match ytm::speed_dial_song(id.trim()) {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        };
+    }
+    let Some(target) = speed_dial_target(&kind, &id) else { return -1 };
+    match ytm::speed_dial(&target) {
+        Some(true) => 1,
+        Some(false) => 0,
+        None => -1,
+    }
+}
+
+/// Pin or unpin an item on the Speed dial, when YouTube Music offered the
+/// toggle for it this run (Listen again cards).
+#[uniffi::export]
+pub fn set_speed_dial(kind: String, id: String, pinned: bool) -> String {
+    let Some(target) = speed_dial_target(&kind, &id) else {
+        return "no item selected".into();
+    };
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        write_result(ytm::set_speed_dial(&api, &target, pinned).await)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Tier 2: Listen Together (Jam), Spotify transfer, playlist suggestions,
+// artist releases and song recognition from microphone samples. The
+// stateful desktop engines (jam's channels, transfer's Job) are exposed to
+// Android as JSON snapshots the Kotlin side polls, since UniFFI has no
+// streaming callbacks here.
+
+#[derive(uniffi::Record)]
+pub struct CoreRecognizeResult {
+    pub found: bool,
+    pub title: String,
+    pub artist: String,
+    /// The matched song's video id, when YouTube Music has it as a song.
+    pub video_id: String,
+    pub error: String,
+}
+
+/// Fill the fields a Kotlin-built track/room JSON may omit, so deserializing
+/// the desktop's `model::Track`/`jam::RoomState`/`jam::Cmd` cannot fail on a
+/// missing optional.
+fn fill_track_defaults(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(map) => {
+            if map.contains_key("title") && map.contains_key("id") {
+                let defaults: &[(&str, serde_json::Value)] = &[
+                    ("artists", serde_json::json!([])),
+                    ("album", serde_json::Value::Null),
+                    ("duration", serde_json::Value::Null),
+                    ("thumbs", serde_json::json!([])),
+                    ("track_nr", serde_json::Value::Null),
+                    ("plays", serde_json::Value::Null),
+                    ("music_video", serde_json::json!(false)),
+                    ("video", serde_json::json!(false)),
+                    ("explicit", serde_json::json!(false)),
+                    ("stands_for", serde_json::Value::Null),
+                ];
+                for (k, val) in defaults {
+                    map.entry(k.to_string()).or_insert_with(|| val.clone());
+                }
+            }
+            if map.contains_key("url") && !map.contains_key("width") {
+                map.insert("width".into(), 0.into());
+                map.insert("height".into(), 0.into());
+            }
+            if map.contains_key("queue") || map.contains_key("vid") {
+                let defaults: &[(&str, serde_json::Value)] = &[
+                    ("queue", serde_json::json!([])),
+                    ("index", 0.into()),
+                    ("vid", String::new().into()),
+                    ("pos", 0.into()),
+                    ("playing", serde_json::json!(false)),
+                ];
+                for (k, val) in defaults {
+                    map.entry(k.to_string()).or_insert_with(|| val.clone());
+                }
+            }
+            for child in map.values_mut() {
+                fill_track_defaults(child);
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(fill_track_defaults),
+        _ => {}
+    }
+}
+
+struct JamUi {
+    connected: bool,
+    closed: String,
+    notice: String,
+    you: String,
+    host: String,
+    control: bool,
+    queue_allowed: bool,
+    members: Vec<jam::Member>,
+    state: Option<(jam::RoomState, std::time::Instant)>,
+    tick: Option<(jam::Tick, std::time::Instant)>,
+    requests: Vec<serde_json::Value>,
+    next_seq: u64,
+}
+
+impl JamUi {
+    fn blank() -> Self {
+        Self {
+            connected: false,
+            closed: String::new(),
+            notice: String::new(),
+            you: String::new(),
+            host: String::new(),
+            control: false,
+            queue_allowed: true,
+            members: Vec::new(),
+            state: None,
+            tick: None,
+            requests: Vec::new(),
+            next_seq: 1,
+        }
+    }
+
+    fn effective_pos_ms(&self) -> Option<u64> {
+        if let Some((tick, _)) = &self.tick {
+            let pos = tick.position_at(std::time::Instant::now());
+            return Some(pos.as_millis() as u64);
+        }
+        self.state.as_ref().map(|(s, at)| {
+            let extra = if s.playing { at.elapsed().as_millis() as u64 } else { 0 };
+            s.pos + extra
+        })
+    }
+}
+
+fn jam_slot() -> &'static std::sync::Mutex<Option<jam::Jam>> {
+    static JAM: std::sync::OnceLock<std::sync::Mutex<Option<jam::Jam>>> = std::sync::OnceLock::new();
+    JAM.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+fn jam_ui() -> &'static std::sync::Mutex<JamUi> {
+    static UI: std::sync::OnceLock<std::sync::Mutex<JamUi>> = std::sync::OnceLock::new();
+    UI.get_or_init(|| std::sync::Mutex::new(JamUi::blank()))
+}
+
+/// Drain the room's events into the snapshot `jam_poll` serves.
+fn jam_drain() {
+    let guard = jam_slot().lock().unwrap_or_else(|e| e.into_inner());
+    let Some(jam) = guard.as_ref() else { return };
+    let mut ui = jam_ui().lock().unwrap_or_else(|e| e.into_inner());
+    while let Some(event) = jam.try_recv() {
+        match event {
+            jam::Event::Welcome { you, host, control, queue, members } => {
+                ui.connected = true;
+                ui.closed.clear();
+                ui.you = you;
+                ui.host = host;
+                ui.control = control;
+                ui.queue_allowed = queue;
+                ui.members = members;
+                // The welcome's state/tick follow as their own events.
+            }
+            jam::Event::Members { host, members } => {
+                ui.host = host;
+                ui.members = members;
+            }
+            jam::Event::Control { on, queue } => {
+                ui.control = on;
+                ui.queue_allowed = queue;
+            }
+            jam::Event::State(s, at) => {
+                ui.state = Some((s, at));
+            }
+            jam::Event::Tick(t, at) => {
+                ui.tick = Some((t, at));
+            }
+            jam::Event::Req { from, name, cmd } => {
+                let seq = ui.next_seq;
+                ui.next_seq += 1;
+                ui.requests.push(serde_json::json!({
+                    "seq": seq,
+                    "from": from,
+                    "name": name,
+                    "cmd": serde_json::to_value(cmd).unwrap_or_default(),
+                }));
+            }
+            jam::Event::Notice(msg) => {
+                ui.notice = msg;
+            }
+            jam::Event::Closed(msg) => {
+                ui.connected = false;
+                ui.closed = msg;
+            }
+            jam::Event::Reconnecting => {
+                ui.notice = "Reconnecting…".into();
+            }
+        }
+    }
+}
+
+fn jam_start_inner(create: bool, code: String, name: String) -> String {
+    jam_leave_inner();
+    let name = if name.trim().is_empty() { "Guest".to_owned() } else { name.trim().to_owned() };
+    let handle = runtime().handle().clone();
+    let jam = jam::Jam::start(&handle, code.clone(), create, name);
+    *jam_slot().lock().unwrap_or_else(|e| e.into_inner()) = Some(jam);
+    {
+        let mut ui = jam_ui().lock().unwrap_or_else(|e| e.into_inner());
+        *ui = JamUi::blank();
+        ui.connected = true;
+    }
+    serde_json::json!({ "code": code, "url": jam::share_link(&code), "error": "" }).to_string()
+}
+
+fn jam_leave_inner() {
+    let taken = jam_slot().lock().unwrap_or_else(|e| e.into_inner()).take();
+    drop(taken);
+    let mut ui = jam_ui().lock().unwrap_or_else(|e| e.into_inner());
+    let closed = ui.closed.clone();
+    *ui = JamUi::blank();
+    ui.closed = closed;
+}
+
+/// Start a Listen Together room as its host. Returns JSON `{code,url,error}`.
+#[uniffi::export]
+pub fn jam_create_room(name: String) -> String {
+    jam_start_inner(true, jam::new_code(), name)
+}
+
+/// Join a room by its code (the 6 characters, or the `JM…` long form).
+#[uniffi::export]
+pub fn jam_join_room(code: String, name: String) -> String {
+    match jam::normalize_code(&code) {
+        Some(code) => jam_start_inner(false, code, name),
+        None => serde_json::json!({ "code": "", "url": "", "error": "That room code doesn't look right" }).to_string(),
+    }
+}
+
+/// The room snapshot as JSON: membership, permissions, the host's queue and
+/// playback (with the position already advanced to now), and — for the host —
+/// the guests' pending requests (`cmd` is the desktop's `jam::Cmd` JSON).
+#[uniffi::export]
+pub fn jam_poll() -> String {
+    jam_drain();
+    let ui = jam_ui().lock().unwrap_or_else(|e| e.into_inner());
+    let state = ui.state.as_ref().map(|(s, _)| {
+        serde_json::json!({
+            "queue": serde_json::to_value(&s.queue).unwrap_or_default(),
+            "index": s.index,
+            "vid": s.vid,
+            "posMs": ui.effective_pos_ms().unwrap_or(s.pos),
+            "playing": s.playing,
+            "playNow": s.play_now,
+            "guestWaiting": s.guest_waiting.limit(),
+            "by": s.by,
+        })
+    });
+    serde_json::json!({
+        "connected": ui.connected,
+        "closed": ui.closed,
+        "notice": ui.notice,
+        "you": ui.you,
+        "host": ui.host,
+        "isHost": !ui.you.is_empty() && ui.you == ui.host,
+        "control": ui.control,
+        "queueAllowed": ui.queue_allowed,
+        "members": ui.members.iter().map(|m| serde_json::json!({ "id": m.id, "name": m.name })).collect::<Vec<_>>(),
+        "state": state,
+        "requests": ui.requests,
+    })
+    .to_string()
+}
+
+/// Host: publish the queue and playback (`jam::RoomState` JSON).
+#[uniffi::export]
+pub fn jam_send_state(state_json: String) -> String {
+    let mut value: serde_json::Value = match serde_json::from_str(&state_json) {
+        Ok(v) => v,
+        Err(e) => return format!("bad room state: {e}"),
+    };
+    fill_track_defaults(&mut value);
+    let state: jam::RoomState = match serde_json::from_value(value) {
+        Ok(s) => s,
+        Err(e) => return format!("bad room state: {e}"),
+    };
+    let guard = jam_slot().lock().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        Some(jam) => {
+            jam.send_state(&state);
+            String::new()
+        }
+        None => "not in a room".into(),
+    }
+}
+
+/// Host: publish only playback position/play state (the desktop's heartbeat).
+#[uniffi::export]
+pub fn jam_send_tick(vid: String, pos_ms: i64, playing: bool) {
+    let guard = jam_slot().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(jam) = guard.as_ref() {
+        jam.send_tick(&jam::Tick { vid, pos: pos_ms.max(0) as u64, playing });
+    }
+}
+
+/// Host: set what guests may do (control playback, add songs).
+#[uniffi::export]
+pub fn jam_set_control(on: bool, queue: bool) {
+    let guard = jam_slot().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(jam) = guard.as_ref() {
+        jam.set_control(on, queue);
+    }
+}
+
+/// Guest: ask the host to do something (`jam::Cmd` JSON, e.g.
+/// `{"k":"add","track":{…}}`, `{"k":"skip"}`, `{"k":"seek","pos":123}`).
+#[uniffi::export]
+pub fn jam_request(cmd_json: String) -> String {
+    let mut value: serde_json::Value = match serde_json::from_str(&cmd_json) {
+        Ok(v) => v,
+        Err(e) => return format!("bad request: {e}"),
+    };
+    fill_track_defaults(&mut value);
+    let cmd: jam::Cmd = match serde_json::from_value(value) {
+        Ok(c) => c,
+        Err(e) => return format!("bad request: {e}"),
+    };
+    let guard = jam_slot().lock().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        Some(jam) => {
+            jam.request(cmd);
+            String::new()
+        }
+        None => "not in a room".into(),
+    }
+}
+
+/// Host: forget the requests already applied from `jam_poll`.
+#[uniffi::export]
+pub fn jam_clear_requests() {
+    jam_ui().lock().unwrap_or_else(|e| e.into_inner()).requests.clear();
+}
+
+/// Leave the room (as host, this closes it for everyone).
+#[uniffi::export]
+pub fn jam_leave() {
+    jam_leave_inner();
+}
+
+fn transfer_get() -> std::sync::Arc<transfer::Transfer> {
+    static TRANSFER: std::sync::OnceLock<std::sync::Arc<transfer::Transfer>> = std::sync::OnceLock::new();
+    TRANSFER
+        .get_or_init(|| transfer::Transfer::new(&data_dir(), std::sync::Arc::new(|| {})))
+        .clone()
+}
+
+fn transfer_rt() -> transfer::TransferRuntime {
+    transfer::TransferRuntime::new(std::sync::Arc::new(ytmapi::Api::new(&data_dir())))
+}
+
+/// Save the Spotify `sp_dc` cookie (Settings › Connections on the desktop).
+#[uniffi::export]
+pub fn transfer_set_cookie(sp_dc: String) {
+    let t = transfer_get();
+    let sp_dc = sp_dc.trim().to_owned();
+    let rt = transfer_rt();
+    t.set_cookie((!sp_dc.is_empty()).then_some(sp_dc), &rt);
+}
+
+/// The Spotify account state as JSON (`state`, `name`, `library` entries).
+#[uniffi::export]
+pub fn transfer_account() -> String {
+    let t = transfer_get();
+    let account = t.account.lock().unwrap_or_else(|e| e.into_inner());
+    let source_json = |s: &transfer::spotify::Source| match s {
+        transfer::spotify::Source::Playlist(id) => format!("playlist:{id}"),
+        transfer::spotify::Source::Liked => "liked".to_owned(),
+    };
+    let value = match &*account {
+        transfer::Account::Unknown => serde_json::json!({ "state": "unknown" }),
+        transfer::Account::SignedOut => serde_json::json!({ "state": "signedout" }),
+        transfer::Account::Loading => serde_json::json!({ "state": "loading" }),
+        transfer::Account::SignedIn { name, library } => serde_json::json!({
+            "state": "signedin",
+            "name": name,
+            "library": library.iter().map(|e| serde_json::json!({
+                "source": source_json(&e.source),
+                "name": e.name,
+                "count": e.count,
+                "art": e.art,
+            })).collect::<Vec<_>>(),
+        }),
+        transfer::Account::Failed(e) => serde_json::json!({ "state": "failed", "error": e }),
+    };
+    value.to_string()
+}
+
+/// Look up a pasted Spotify playlist link/URI (also works signed out).
+#[uniffi::export]
+pub fn transfer_lookup(link: String) {
+    let t = transfer_get();
+    let rt = transfer_rt();
+    t.look_up(&rt, &link);
+}
+
+/// The lookup's outcome as JSON (`pending`, or `name`/`owner`/`count`/`art`,
+/// or `error`).
+#[uniffi::export]
+pub fn transfer_lookup_status() -> String {
+    let t = transfer_get();
+    let lookup = t.lookup.lock().unwrap_or_else(|e| e.into_inner());
+    let value = match &*lookup {
+        None => serde_json::json!({ "pending": false }),
+        Some((link, None)) => serde_json::json!({ "link": link, "pending": true }),
+        Some((link, Some(Ok(entry)))) => serde_json::json!({
+            "link": link, "pending": false, "name": entry.name, "owner": entry.owner,
+            "count": entry.count, "art": entry.art,
+        }),
+        Some((link, Some(Err(e)))) => serde_json::json!({ "link": link, "pending": false, "error": e }),
+    };
+    value.to_string()
+}
+
+/// Start copying a Spotify playlist (or Liked Songs) to a new private
+/// playlist or to Liked Music. `resume` picks a stopped transfer back up.
+#[uniffi::export]
+pub fn transfer_start(source_kind: String, source_value: String, dest_kind: String, dest_value: String, resume: bool) -> String {
+    let source = match source_kind.trim() {
+        "liked" => transfer::spotify::Source::Liked,
+        _ => match transfer::spotify::Source::parse(&source_value) {
+            Ok(s) => s,
+            Err(e) => return format!("{e:#}"),
+        },
+    };
+    let dest = match dest_kind.trim() {
+        "liked" => transfer::Dest::Liked,
+        _ => transfer::Dest::Playlist(dest_value.trim().to_owned()),
+    };
+    let t = transfer_get();
+    let rt = transfer_rt();
+    t.ensure_account(&rt);
+    t.start(&rt, source, dest, resume, false);
+    String::new()
+}
+
+fn track_json(t: &model::Track) -> serde_json::Value {
+    serde_json::json!({
+        "id": t.id,
+        "title": t.title,
+        "artist": t.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "),
+        "duration": t.duration,
+        "video": t.video,
+    })
+}
+
+/// The running transfer's progress as JSON (phase, counts, doubts with their
+/// candidates, summary), for the settings screen to poll.
+#[uniffi::export]
+pub fn transfer_status() -> String {
+    let t = transfer_get();
+    let resumable = t.resumable.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+    let guard = t.job.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(job) = guard.as_ref() else {
+        return serde_json::json!({ "running": false, "resumable": resumable }).to_string();
+    };
+    let (phase, error) = match &job.phase {
+        transfer::Phase::Reading => ("reading", String::new()),
+        transfer::Phase::Searching => ("searching", String::new()),
+        transfer::Phase::Checking => ("checking", String::new()),
+        transfer::Phase::Review => ("review", String::new()),
+        transfer::Phase::Saving => ("saving", String::new()),
+        transfer::Phase::Done => ("done", String::new()),
+        transfer::Phase::Failed(e) => ("failed", e.clone()),
+    };
+    let doubts: Vec<serde_json::Value> = job
+        .doubts
+        .iter()
+        .enumerate()
+        .map(|(pos, d)| {
+            let spotify = job.tracks.get(d.index);
+            serde_json::json!({
+                "position": pos,
+                "index": d.index,
+                "spotifyTitle": spotify.map(|t| t.name.clone()).unwrap_or_default(),
+                "spotifyArtists": spotify.map(|t| t.artists.join(", ")).unwrap_or_default(),
+                "loading": d.loading,
+                "decision": format!("{:?}", d.decision),
+                "candidates": d.candidates.iter().enumerate().map(|(i, c)| {
+                    let mut v = track_json(c);
+                    v["pick"] = i.into();
+                    v["isVideo"] = d.videos.get(i).copied().unwrap_or(false).into();
+                    v
+                }).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let summary = job.summary.as_ref().map(|s| {
+        serde_json::json!({
+            "added": s.added,
+            "duplicates": s.duplicates,
+            "already": s.already,
+            "playlists": s.playlists,
+            "elapsedSecs": s.elapsed.as_secs(),
+        })
+    });
+    serde_json::json!({
+        "running": job.phase.running(),
+        "phase": phase,
+        "error": error,
+        "name": job.name,
+        "read": job.read,
+        "searched": job.searched(),
+        "tracks": job.tracks.len(),
+        "saving": job.saving,
+        "paused": job.paused,
+        "waiting": job.waiting,
+        "doubts": doubts,
+        "summary": summary,
+        "resumable": resumable,
+    })
+    .to_string()
+}
+
+/// Review answer for one doubt: "keep" (the first match), "skip", or "pick"
+/// candidate `pick`.
+#[uniffi::export]
+pub fn transfer_decide(doubt_position: i64, decision: String, pick: i64) {
+    let t = transfer_get();
+    let decision = match decision.trim() {
+        "keep" => transfer::Decision::Keep,
+        "skip" => transfer::Decision::Skip,
+        _ => transfer::Decision::Pick(pick.max(0) as usize),
+    };
+    t.decide(doubt_position.max(0) as usize, decision);
+}
+
+/// Leave the review and save what was chosen.
+#[uniffi::export]
+pub fn transfer_finish_review() {
+    transfer_get().finish_review();
+}
+
+#[uniffi::export]
+pub fn transfer_set_paused(paused: bool) {
+    transfer_get().set_paused(paused);
+}
+
+#[uniffi::export]
+pub fn transfer_cancel() {
+    transfer_get().cancel();
+}
+
+/// A stopped transfer that can be picked back up, as JSON (`present`, `name`,
+/// `searched`, `total`).
+#[uniffi::export]
+pub fn transfer_resumable() -> String {
+    let t = transfer_get();
+    let guard = t.resumable.lock().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        None => serde_json::json!({ "present": false }).to_string(),
+        Some(r) => serde_json::json!({
+            "present": true,
+            "name": r.name,
+            "searched": r.searched,
+            "total": r.total,
+            "sourceKey": r.source.key(),
+            "dest": match &r.dest {
+                transfer::Dest::Playlist(name) => format!("playlist:{name}"),
+                transfer::Dest::Liked => "liked".to_owned(),
+            },
+        })
+        .to_string(),
+    }
+}
+
+/// A batch of an own playlist's suggested songs (the desktop's "Suggested"
+/// section when editing a playlist). Empty `token` starts from the playlist's
+/// own token; the result's continuation is the reload token for the next batch.
+#[uniffi::export]
+pub fn fetch_playlist_suggestions(id: String, token: String, refresh: bool) -> TrackPage {
+    let id = id.trim().to_owned();
+    let token = token.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let found = if token.is_empty() {
+            let auth = api.account().is_some();
+            match ytm::playlist(&api, &id, auth, None).await {
+                Ok(c) => match c.suggestions_token {
+                    Some(t) => ytm::playlist_suggestions(&api, &t, false).await,
+                    None => Err(anyhow::anyhow!("no suggestions for this playlist")),
+                },
+                Err(e) => Err(e),
+            }
+        } else {
+            ytm::playlist_suggestions(&api, &token, true).await
+        };
+        match found {
+            Ok(s) => TrackPage {
+                tracks: dedupe(s.tracks.iter().map(track_to_core).collect()),
+                error: String::new(),
+                continuation: s.next.unwrap_or_default(),
+            },
+            Err(e) => TrackPage { tracks: Vec::new(), error: format!("{e:#}"), continuation: String::new() },
+        }
+    })
+}
+
+/// An artist's releases, videos and related shelves (below their top songs).
+#[uniffi::export]
+pub fn fetch_artist_detail(id: String) -> CoreHome {
+    let id = id.trim().to_owned();
+    runtime().block_on(async move {
+        let api = ytmapi::Api::new(&data_dir());
+        let auth = api.account().is_some();
+        match ytm::artist(&api, &id, auth).await {
+            Ok(page) => {
+                let cards_shelf = |title: &str, cards: &[model::Card]| CoreShelf {
+                    title: title.to_owned(),
+                    kind: "cards".into(),
+                    tracks: Vec::new(),
+                    cards: cards.iter().map(card_to_core).filter(|c| c.kind != "song").collect(),
+                };
+                let mut shelves: Vec<CoreShelf> = page
+                    .releases
+                    .iter()
+                    .map(|s| cards_shelf(&s.title, &s.cards))
+                    .filter(|s| !s.cards.is_empty())
+                    .collect();
+                for (title, cards) in [
+                    ("Music videos", &page.videos),
+                    ("Playlists", &page.playlists),
+                    ("Similar artists", &page.similar),
+                    ("From your library", &page.library),
+                ] {
+                    if !cards.is_empty() {
+                        shelves.push(cards_shelf(title, cards));
+                    }
+                }
+                CoreHome { shelves, error: String::new(), continuation: String::new() }
+            }
+            Err(e) => CoreHome { shelves: Vec::new(), error: format!("{e:#}"), continuation: String::new() },
+        }
+    })
+}
+
+/// Identify a few seconds of microphone audio (mono samples at
+/// `sample_rate` Hz) with the same Shazam fingerprinting the desktop uses,
+/// then match it to a song in the account's catalogue.
+#[uniffi::export]
+pub fn recognize_audio(samples: Vec<f32>, sample_rate: i64) -> CoreRecognizeResult {
+    runtime().block_on(async move {
+        let rate = sample_rate.max(1) as u32;
+        match recognize::identify_samples(&proxy::http(), samples, rate).await {
+            Ok(Some((title, artist))) => {
+                let api = ytmapi::Api::new(&data_dir());
+                let video_id = match ytm::recognized_song(&api, &title, &artist).await {
+                    Ok(Ok(t)) => t.id,
+                    Ok(Err(Some(t))) => t.id,
+                    _ => String::new(),
+                };
+                CoreRecognizeResult { found: true, title, artist, video_id, error: String::new() }
+            }
+            Ok(None) => CoreRecognizeResult {
+                found: false,
+                title: String::new(),
+                artist: String::new(),
+                video_id: String::new(),
+                error: "No match found".into(),
+            },
+            Err(e) => CoreRecognizeResult {
+                found: false,
+                title: String::new(),
+                artist: String::new(),
+                video_id: String::new(),
+                error: e,
+            },
+        }
+    })
+}
+
 #[uniffi::export]
 pub fn get_core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
@@ -2074,5 +3598,8 @@ pub fn init_core(config_dir: String, cache_dir: String) -> bool {
     }
     let _ = DATA_DIR.set(std::path::PathBuf::from(config_dir));
     let _ = CACHE_DIR.set(std::path::PathBuf::from(cache_dir));
+    proxy::init(&data_dir());
+    listenbrainz::init(&data_dir());
+    ytm::set_podcasts(std::fs::read_to_string(data_dir().join("podcasts")).map(|s| s.trim() == "1").unwrap_or(false));
     true
 }

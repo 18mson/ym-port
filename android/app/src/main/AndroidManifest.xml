@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:allowBackup="true"
@@ -29,7 +30,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="music.youtube.com" android:pathPrefix="/watch" />
+                <data android:scheme="https" android:host="music.youtube.com" android:pathPrefix="/playlist" />
+                <data android:scheme="https" android:host="music.youtube.com" android:pathPrefix="/album" />
+                <data android:scheme="https" android:host="music.youtube.com" android:pathPrefix="/channel/" />
+                <data android:scheme="https" android:host="music.youtube.com" android:pathPrefix="/browse/" />
                 <data android:scheme="https" android:host="www.youtube.com" android:pathPrefix="/watch" />
+                <data android:scheme="https" android:host="www.youtube.com" android:pathPrefix="/playlist" />
                 <data android:scheme="https" android:host="youtu.be" />
             </intent-filter>
         </activity>

@@ -53,7 +53,7 @@ impl Setting {
 const CHILD_ENV: &str = "YTM_PROXY_CHILD";
 const VAULT: &str = "proxy";
 
-static ACTIVE: OnceLock<Setting> = OnceLock::new();
+static ACTIVE: std::sync::RwLock<Option<Setting>> = std::sync::RwLock::new(None);
 
 /// Read the setting once at launch (child processes take their parent's).
 pub fn init(data_dir: &Path) {
@@ -69,12 +69,22 @@ pub fn init(data_dir: &Path) {
         let mode = if matches!(s, Setting::Custom(_)) { "custom" } else { "system" };
         log::info!("proxy: {mode} ({})", redact(&p));
     }
-    let _ = ACTIVE.set(s);
+    *ACTIVE.write().unwrap() = Some(s);
 }
 
-/// The setting in effect for this run.
-pub fn active() -> &'static Setting {
-    ACTIVE.get_or_init(Setting::default)
+/// The setting in effect (a clone; `Setting` is small).
+pub fn active() -> Setting {
+    ACTIVE.read().unwrap().clone().unwrap_or_default()
+}
+
+/// Make `s` the setting in effect now, and drop pooled connections made
+/// through the old one. The desktop saves to a file and applies it next
+/// launch; on Android the settings screen applies it at once instead.
+pub fn set_active(s: Setting) {
+    *ACTIVE.write().unwrap() = Some(s);
+    if let Ok(mut http) = HTTP.write() {
+        *http = None;
+    }
 }
 
 /// Whether requests go through a proxy this run: one set here, or the system's.
@@ -161,7 +171,7 @@ pub fn redact(u: &url::Url) -> String {
 
 /// Route a client through the active setting.
 pub fn apply(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-    apply_with(b, active())
+    apply_with(b, &active())
 }
 
 /// Tor gives each SOCKS username a circuit of its own, so a new name is a new exit.

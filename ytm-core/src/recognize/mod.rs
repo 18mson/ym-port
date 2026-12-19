@@ -258,6 +258,16 @@ impl Recognizer {
     }
 }
 
+/// Identify mono `audio` sampled at `rate` Hz, as Android's microphone
+/// capture hands it over (the desktop's capture feeds `ask` the same way,
+/// through its running `Recognizer`). Returns the heard title and artist.
+pub async fn identify_samples(http: &reqwest::Client, audio: Vec<f32>, rate: u32) -> Result<Option<(String, String)>, String> {
+    ask(http, audio, rate, 1, || false)
+        .await
+        .map(|heard| heard.map(|h| (h.title, h.artist)))
+        .map_err(|p| format!("{p:?}"))
+}
+
 /// What Shazam makes of `audio`. Not sent should the run be closed while it's fingerprinted.
 async fn ask(http: &reqwest::Client, audio: Vec<f32>, rate: u32, channels: usize, closed: impl Fn() -> bool) -> Result<Option<Heard>, Problem> {
     let samples = audio.len();

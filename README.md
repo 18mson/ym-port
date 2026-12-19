@@ -8,6 +8,10 @@ Android port of [`ytm-rs`](https://github.com/grapedjuice/ytm-rs) (YouTube Music
 
 The UI is in English. Lyrics are loaded once on the player page and reused by the full-screen lyrics view.
 
+The launcher icon is an adaptive vinyl-and-play mark on a crimson gradient, with a deepened gradient in dark mode and a monochrome layer for Android 13+ themed icons. The mini player is a translucent glass card over the current artwork; it only appears while a song is queued, and swiping it away stops playback and clears the queue.
+
+Current release: **0.2.0**.
+
 ## Prerequisites
 
 - Rust (stable) with the Android target installed:
@@ -72,6 +76,55 @@ ym-port/
 │       └── jniLibs/arm64-v8a/ # libytm_core.so (built artifact, git-ignored)
 └── tools/uniffi-bindgen/      # Binding generator CLI
 ```
+
+## Port status vs `ytm-rs`
+
+The Rust core (`ytm-core/`) is mostly upstream code; what was missing was the
+surface above it. This shows what the Android app exposes today and what is
+still only in the desktop app.
+
+**Ported (Android):** Home feed + paging, Explore (charts, new releases),
+search (songs/videos, Library/Uploads scopes, offline, autocomplete with
+forget-a-past-search, recents, moods), library (liked songs, playlists,
+albums, artists, history, uploads, podcasts), song/album/artist pages,
+like/dislike/save/subscribe, queue (find, remove, reorder, clear upcoming),
+song radio and autoplay, repeat/shuffle, sleep timer (minutes or end of
+track), playback speed, A-B repeat, SponsorBlock, heatmap, comments,
+credits, related, synced lyrics (all sources, manual search, custom lyrics,
+reset, romanization/translation), downloads, account sign-in by cookie and
+channel switching, deep links for songs/albums/playlists/artists (incl.
+shared text), proxy settings (system/off/custom, applied at once), content
+language & country, Restricted Mode, hide-explicit, ListenBrainz scrobbling,
+the device equalizer (presets and per-band custom gains), light/dark/system
+appearance with accent colours, playlist create/edit (title, description,
+privacy, cover photo)/delete, add to playlist (incl. from a song's
+long-press menu), remove/move playlist rows, playlist sort orders,
+playlist collaboration (invite link), and playlist export (CSV/JSON, copied
+to the clipboard); playback speed and transpose (pitch), smart shuffle,
+uploading your own songs (and deleting uploads), comment likes, Speed-dial
+pins on Home, and a manual update check against GitHub releases; Listen
+Together (Jam) rooms — host or join by code, the host's queue/playback is
+followed by guests, guests can add/play-next and, when allowed, control
+playback; transfer from Spotify (public playlist links, or sign in with
+the `sp_dc` cookie for the library and Liked Songs, with doubtful-match
+review, resume and pause); the desktop theme presets' palettes (30 looks,
+dark mode) and an animated cover background behind the player; gapless
+playback (one timeline for the rest of the queue); playlist suggested
+songs; full artist pages (releases, videos, playlists, similar artists);
+and Recognize Song from the microphone in the search box.
+
+**Not ported yet:** Last.fm scrobbling (needs API keys at build time) and
+Discord Rich Presence (desktop-only RPC); the desktop 10-band DSP
+equalizer and crossfade (ExoPlayer plays the audio here); volume
+normalization; Sing vocal separation (needs an audio pipeline ExoPlayer
+doesn't have); Chromecast/AirPlay casting; music-video playback in Now
+Playing (the resolver is stubbed on Android); posting/replying to comments
+(likes are ported); canvas videos and the themes' shader/font effects
+(their palettes are ported); the 21-language UI translation (only the
+English UI plus song titles/shelves following the content language); and
+the desktop-only set: tray/mini-player (there is a persistent mini-player
+bar), hotkeys, system media keys beyond Android's own, automatic updates
+(there is a manual check), and Wayland/Windows window chrome.
 
 ## Credits / upstream
 

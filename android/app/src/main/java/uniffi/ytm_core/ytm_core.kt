@@ -789,6 +789,138 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -806,7 +938,37 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ytm_core_fn_func_account_status(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_add_to_playlist(`playlistId`: RustBuffer.ByValue,`videoIds`: RustBuffer.ByValue,`duplicates`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_apply_playlist_sort(`id`: RustBuffer.ByValue,`actionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_artist_info(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_clear_custom_lyrics(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_content_countries(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_content_languages(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_content_locale(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_create_playlist(`title`: RustBuffer.ByValue,`firstVideoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_delete_playlist(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_delete_upload(`entity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_edit_playlist(`id`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`privacy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_export_playlist(`id`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_artist_detail(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_channels(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_charts(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_collaboration(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_fetch_collection_tracks(`id`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -826,11 +988,21 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_fetch_moods(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_new_albums(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_playlist_sorts(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_playlist_suggestions(`id`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`refresh`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_fetch_radio(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_fetch_related(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_fetch_suggestions(`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_fetch_track(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_forget_suggestion(`token`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_get_core_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -840,31 +1012,95 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_init_core(`configDir`: RustBuffer.ByValue,`cacheDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_ytm_core_fn_func_jam_clear_requests(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_jam_create_room(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_jam_join_room(`code`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_jam_leave(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_jam_poll(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_jam_request(`cmdJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_jam_send_state(`stateJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_jam_send_tick(`vid`: RustBuffer.ByValue,`posMs`: Long,`playing`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_jam_set_control(`on`: Byte,`queue`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_listenbrainz_connect(`token`: RustBuffer.ByValue,`server`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_listenbrainz_disconnect(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_listenbrainz_status(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_lyrics_extras(`videoId`: RustBuffer.ByValue,`sourceKey`: RustBuffer.ByValue,`lines`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,`translate`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_manual_lyrics_search(`videoId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`artist`: RustBuffer.ByValue,`album`: RustBuffer.ByValue,`durationSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_move_in_playlist(`playlistId`: RustBuffer.ByValue,`setId`: RustBuffer.ByValue,`beforeSetId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_perform_comment_action(`action`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_playlists_containing(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_podcasts_enabled(uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_ytm_core_fn_func_proxy_last_error(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_proxy_setting(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_recognize_audio(`samples`: RustBuffer.ByValue,`sampleRate`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_remove_from_playlist(`playlistId`: RustBuffer.ByValue,`setIds`: RustBuffer.ByValue,`videoIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_remove_playlist_cover(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_report_play_start(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_report_watchtime_now(`videoId`: RustBuffer.ByValue,`positionSecs`: Double,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_resolve_link(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_resolve_stream_url(`videoId`: RustBuffer.ByValue,`quality`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_restricted_mode(uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_ytm_core_fn_func_save_collection_to_library(`id`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`save`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_save_custom_lyrics(`videoId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`artist`: RustBuffer.ByValue,`album`: RustBuffer.ByValue,`durationSecs`: Long,`providerKey`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_save_song_to_library(`videoId`: RustBuffer.ByValue,`save`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_scrobble_listen(`videoId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`artist`: RustBuffer.ByValue,`album`: RustBuffer.ByValue,`durationSecs`: Long,`startedUnix`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_scrobble_now_playing(`videoId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`artist`: RustBuffer.ByValue,`album`: RustBuffer.ByValue,`durationSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_search_in_scope(`query`: RustBuffer.ByValue,`scope`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_search_tracks(`query`: RustBuffer.ByValue,`videos`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_search_tracks_more(`token`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_set_collaboration(`id`: RustBuffer.ByValue,`change`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_set_content_locale(`hl`: RustBuffer.ByValue,`gl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_set_dislike(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_set_like(`videoId`: RustBuffer.ByValue,`like`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_set_playlist_cover(`id`: RustBuffer.ByValue,`jpeg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_set_podcasts_enabled(`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_set_proxy(`mode`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_set_restricted_mode(`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_set_speed_dial(`kind`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`pinned`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_set_subscribe(`channelId`: RustBuffer.ByValue,`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -876,11 +1112,39 @@ internal interface UniffiLib : Library {
     ): Long
     fun uniffi_ytm_core_fn_func_song_rating(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_speed_dial_state(`kind`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     fun uniffi_ytm_core_fn_func_sponsor_segments(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_start_hls_proxy(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_start_stream_proxy(`videoId`: RustBuffer.ByValue,`quality`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_switch_channel(`pageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_transfer_account(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_transfer_cancel(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_transfer_decide(`doubtPosition`: Long,`decision`: RustBuffer.ByValue,`pick`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_transfer_finish_review(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_transfer_lookup(`link`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_transfer_lookup_status(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_transfer_resumable(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_transfer_set_cookie(`spDc`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_transfer_set_paused(`paused`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_transfer_start(`sourceKind`: RustBuffer.ByValue,`sourceValue`: RustBuffer.ByValue,`destKind`: RustBuffer.ByValue,`destValue`: RustBuffer.ByValue,`resume`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_transfer_status(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_upload_audio_file(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_ytm_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -996,7 +1260,37 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_ytm_core_checksum_func_account_status(
     ): Short
+    fun uniffi_ytm_core_checksum_func_add_to_playlist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_apply_playlist_sort(
+    ): Short
     fun uniffi_ytm_core_checksum_func_artist_info(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_clear_custom_lyrics(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_content_countries(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_content_languages(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_content_locale(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_create_playlist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_delete_playlist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_delete_upload(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_edit_playlist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_export_playlist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_artist_detail(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_channels(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_charts(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_collaboration(
     ): Short
     fun uniffi_ytm_core_checksum_func_fetch_collection_tracks(
     ): Short
@@ -1016,11 +1310,21 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_fetch_moods(
     ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_new_albums(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_playlist_sorts(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_playlist_suggestions(
+    ): Short
     fun uniffi_ytm_core_checksum_func_fetch_radio(
     ): Short
     fun uniffi_ytm_core_checksum_func_fetch_related(
     ): Short
+    fun uniffi_ytm_core_checksum_func_fetch_suggestions(
+    ): Short
     fun uniffi_ytm_core_checksum_func_fetch_track(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_forget_suggestion(
     ): Short
     fun uniffi_ytm_core_checksum_func_get_core_version(
     ): Short
@@ -1030,17 +1334,61 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_init_core(
     ): Short
+    fun uniffi_ytm_core_checksum_func_jam_clear_requests(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_create_room(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_join_room(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_leave(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_poll(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_request(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_send_state(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_send_tick(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_jam_set_control(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_listenbrainz_connect(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_listenbrainz_disconnect(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_listenbrainz_status(
+    ): Short
     fun uniffi_ytm_core_checksum_func_lyrics_extras(
     ): Short
     fun uniffi_ytm_core_checksum_func_manual_lyrics_search(
     ): Short
+    fun uniffi_ytm_core_checksum_func_move_in_playlist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_perform_comment_action(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_playlists_containing(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_podcasts_enabled(
+    ): Short
     fun uniffi_ytm_core_checksum_func_proxy_last_error(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_proxy_setting(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_recognize_audio(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_remove_from_playlist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_remove_playlist_cover(
     ): Short
     fun uniffi_ytm_core_checksum_func_report_play_start(
     ): Short
     fun uniffi_ytm_core_checksum_func_report_watchtime_now(
     ): Short
+    fun uniffi_ytm_core_checksum_func_resolve_link(
+    ): Short
     fun uniffi_ytm_core_checksum_func_resolve_stream_url(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_restricted_mode(
     ): Short
     fun uniffi_ytm_core_checksum_func_save_collection_to_library(
     ): Short
@@ -1048,13 +1396,33 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_save_song_to_library(
     ): Short
+    fun uniffi_ytm_core_checksum_func_scrobble_listen(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_scrobble_now_playing(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_search_in_scope(
+    ): Short
     fun uniffi_ytm_core_checksum_func_search_tracks(
     ): Short
     fun uniffi_ytm_core_checksum_func_search_tracks_more(
     ): Short
+    fun uniffi_ytm_core_checksum_func_set_collaboration(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_set_content_locale(
+    ): Short
     fun uniffi_ytm_core_checksum_func_set_dislike(
     ): Short
     fun uniffi_ytm_core_checksum_func_set_like(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_set_playlist_cover(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_set_podcasts_enabled(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_set_proxy(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_set_restricted_mode(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_set_speed_dial(
     ): Short
     fun uniffi_ytm_core_checksum_func_set_subscribe(
     ): Short
@@ -1066,11 +1434,39 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_song_rating(
     ): Short
+    fun uniffi_ytm_core_checksum_func_speed_dial_state(
+    ): Short
     fun uniffi_ytm_core_checksum_func_sponsor_segments(
     ): Short
     fun uniffi_ytm_core_checksum_func_start_hls_proxy(
     ): Short
     fun uniffi_ytm_core_checksum_func_start_stream_proxy(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_switch_channel(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_account(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_cancel(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_decide(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_finish_review(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_lookup(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_lookup_status(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_resumable(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_set_cookie(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_set_paused(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_start(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_transfer_status(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_upload_audio_file(
     ): Short
     fun ffi_ytm_core_uniffi_contract_version(
     ): Int
@@ -1092,7 +1488,52 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_account_status() != 42353.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_add_to_playlist() != 56614.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_apply_playlist_sort() != 55238.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_artist_info() != 61717.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_clear_custom_lyrics() != 58645.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_content_countries() != 26319.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_content_languages() != 45363.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_content_locale() != 42631.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_create_playlist() != 48104.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_delete_playlist() != 20341.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_delete_upload() != 14851.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_edit_playlist() != 47488.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_export_playlist() != 46748.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_artist_detail() != 54438.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_channels() != 16710.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_charts() != 23936.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_collaboration() != 61535.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_fetch_collection_tracks() != 47215.toShort()) {
@@ -1122,13 +1563,28 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_fetch_moods() != 8159.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_new_albums() != 54146.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_playlist_sorts() != 7498.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_playlist_suggestions() != 3596.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_fetch_radio() != 40852.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_fetch_related() != 1853.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_fetch_suggestions() != 36697.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_fetch_track() != 8299.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_forget_suggestion() != 42229.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_get_core_version() != 42023.toShort()) {
@@ -1143,13 +1599,73 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_init_core() != 6460.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_jam_clear_requests() != 43619.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_create_room() != 60526.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_join_room() != 34509.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_leave() != 16160.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_poll() != 60885.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_request() != 15501.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_send_state() != 47832.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_send_tick() != 44467.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_jam_set_control() != 18523.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_listenbrainz_connect() != 16652.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_listenbrainz_disconnect() != 39611.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_listenbrainz_status() != 50444.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_lyrics_extras() != 30197.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_manual_lyrics_search() != 35974.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_move_in_playlist() != 29278.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_perform_comment_action() != 19866.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_playlists_containing() != 62118.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_podcasts_enabled() != 53429.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_proxy_last_error() != 25011.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_proxy_setting() != 31652.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_recognize_audio() != 62896.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_remove_from_playlist() != 52898.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_remove_playlist_cover() != 26394.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_report_play_start() != 13309.toShort()) {
@@ -1158,7 +1674,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_report_watchtime_now() != 63406.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_resolve_link() != 58794.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_resolve_stream_url() != 28818.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_restricted_mode() != 17841.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_save_collection_to_library() != 6142.toShort()) {
@@ -1170,16 +1692,46 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_save_song_to_library() != 39938.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_scrobble_listen() != 26792.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_scrobble_now_playing() != 16258.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_search_in_scope() != 32035.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_search_tracks() != 18274.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_search_tracks_more() != 43259.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_set_collaboration() != 35627.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_set_content_locale() != 62382.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_set_dislike() != 49544.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_set_like() != 4555.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_set_playlist_cover() != 20938.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_set_podcasts_enabled() != 7596.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_set_proxy() != 35009.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_set_restricted_mode() != 63151.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_set_speed_dial() != 4271.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_set_subscribe() != 18037.toShort()) {
@@ -1197,6 +1749,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_song_rating() != 17188.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_speed_dial_state() != 38136.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_sponsor_segments() != 24706.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1204,6 +1759,45 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_start_stream_proxy() != 21976.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_switch_channel() != 18385.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_account() != 10530.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_cancel() != 61773.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_decide() != 21527.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_finish_review() != 50915.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_lookup() != 20944.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_lookup_status() != 6965.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_resumable() != 51649.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_set_cookie() != 28488.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_set_paused() != 53330.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_start() != 48411.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_transfer_status() != 21486.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_upload_audio_file() != 57310.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1448,6 +2042,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 
 data class CoreAccount (
@@ -1571,12 +2184,216 @@ public object FfiConverterTypeCoreCard: FfiConverterRustBuffer<CoreCard> {
 
 
 
+data class CoreCards (
+    var `cards`: List<CoreCard>, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreCards: FfiConverterRustBuffer<CoreCards> {
+    override fun read(buf: ByteBuffer): CoreCards {
+        return CoreCards(
+            FfiConverterSequenceTypeCoreCard.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreCards) = (
+            FfiConverterSequenceTypeCoreCard.allocationSize(value.`cards`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreCards, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreCard.write(value.`cards`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+data class CoreChannel (
+    var `name`: kotlin.String, 
+    var `handle`: kotlin.String, 
+    var `hasChannel`: kotlin.Boolean, 
+    /**
+     * Empty for the Google account's own channel.
+     */
+    var `pageId`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreChannel: FfiConverterRustBuffer<CoreChannel> {
+    override fun read(buf: ByteBuffer): CoreChannel {
+        return CoreChannel(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreChannel) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`handle`) +
+            FfiConverterBoolean.allocationSize(value.`hasChannel`) +
+            FfiConverterString.allocationSize(value.`pageId`)
+    )
+
+    override fun write(value: CoreChannel, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`handle`, buf)
+            FfiConverterBoolean.write(value.`hasChannel`, buf)
+            FfiConverterString.write(value.`pageId`, buf)
+    }
+}
+
+
+
+data class CoreChannels (
+    var `channels`: List<CoreChannel>, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreChannels: FfiConverterRustBuffer<CoreChannels> {
+    override fun read(buf: ByteBuffer): CoreChannels {
+        return CoreChannels(
+            FfiConverterSequenceTypeCoreChannel.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreChannels) = (
+            FfiConverterSequenceTypeCoreChannel.allocationSize(value.`channels`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreChannels, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreChannel.write(value.`channels`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+data class CoreCharts (
+    var `top`: List<CoreTrack>, 
+    var `playlists`: List<CoreCard>, 
+    var `artistIds`: List<kotlin.String>, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreCharts: FfiConverterRustBuffer<CoreCharts> {
+    override fun read(buf: ByteBuffer): CoreCharts {
+        return CoreCharts(
+            FfiConverterSequenceTypeCoreTrack.read(buf),
+            FfiConverterSequenceTypeCoreCard.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreCharts) = (
+            FfiConverterSequenceTypeCoreTrack.allocationSize(value.`top`) +
+            FfiConverterSequenceTypeCoreCard.allocationSize(value.`playlists`) +
+            FfiConverterSequenceString.allocationSize(value.`artistIds`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreCharts, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreTrack.write(value.`top`, buf)
+            FfiConverterSequenceTypeCoreCard.write(value.`playlists`, buf)
+            FfiConverterSequenceString.write(value.`artistIds`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+data class CoreCollaboration (
+    var `on`: kotlin.Boolean, 
+    var `allowNew`: kotlin.Boolean, 
+    var `inviteLink`: kotlin.String, 
+    var `private`: kotlin.Boolean, 
+    var `collaborators`: List<kotlin.String>, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreCollaboration: FfiConverterRustBuffer<CoreCollaboration> {
+    override fun read(buf: ByteBuffer): CoreCollaboration {
+        return CoreCollaboration(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreCollaboration) = (
+            FfiConverterBoolean.allocationSize(value.`on`) +
+            FfiConverterBoolean.allocationSize(value.`allowNew`) +
+            FfiConverterString.allocationSize(value.`inviteLink`) +
+            FfiConverterBoolean.allocationSize(value.`private`) +
+            FfiConverterSequenceString.allocationSize(value.`collaborators`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreCollaboration, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`on`, buf)
+            FfiConverterBoolean.write(value.`allowNew`, buf)
+            FfiConverterString.write(value.`inviteLink`, buf)
+            FfiConverterBoolean.write(value.`private`, buf)
+            FfiConverterSequenceString.write(value.`collaborators`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
 data class CoreComment (
     var `id`: kotlin.String, 
     var `author`: kotlin.String, 
     var `text`: kotlin.String, 
     var `likes`: kotlin.String, 
-    var `timeText`: kotlin.String
+    var `timeText`: kotlin.String, 
+    /**
+     * Whether the signed-in account has liked this comment.
+     */
+    var `liked`: kotlin.Boolean, 
+    /**
+     * `comment/perform_comment_action` action tokens (empty signed out).
+     */
+    var `likeAction`: kotlin.String, 
+    var `unlikeAction`: kotlin.String
 ) {
     
     companion object
@@ -1593,6 +2410,9 @@ public object FfiConverterTypeCoreComment: FfiConverterRustBuffer<CoreComment> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -1601,7 +2421,10 @@ public object FfiConverterTypeCoreComment: FfiConverterRustBuffer<CoreComment> {
             FfiConverterString.allocationSize(value.`author`) +
             FfiConverterString.allocationSize(value.`text`) +
             FfiConverterString.allocationSize(value.`likes`) +
-            FfiConverterString.allocationSize(value.`timeText`)
+            FfiConverterString.allocationSize(value.`timeText`) +
+            FfiConverterBoolean.allocationSize(value.`liked`) +
+            FfiConverterString.allocationSize(value.`likeAction`) +
+            FfiConverterString.allocationSize(value.`unlikeAction`)
     )
 
     override fun write(value: CoreComment, buf: ByteBuffer) {
@@ -1610,6 +2433,9 @@ public object FfiConverterTypeCoreComment: FfiConverterRustBuffer<CoreComment> {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterString.write(value.`likes`, buf)
             FfiConverterString.write(value.`timeText`, buf)
+            FfiConverterBoolean.write(value.`liked`, buf)
+            FfiConverterString.write(value.`likeAction`, buf)
+            FfiConverterString.write(value.`unlikeAction`, buf)
     }
 }
 
@@ -1715,6 +2541,42 @@ public object FfiConverterTypeCoreCredits: FfiConverterRustBuffer<CoreCredits> {
 
 
 
+data class CoreExport (
+    var `text`: kotlin.String, 
+    var `filename`: kotlin.String, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreExport: FfiConverterRustBuffer<CoreExport> {
+    override fun read(buf: ByteBuffer): CoreExport {
+        return CoreExport(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreExport) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterString.allocationSize(value.`filename`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreExport, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterString.write(value.`filename`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
 data class CoreHeatmap (
     var `points`: List<kotlin.Float>, 
     var `secs`: kotlin.Float, 
@@ -1790,12 +2652,48 @@ public object FfiConverterTypeCoreHome: FfiConverterRustBuffer<CoreHome> {
 
 
 
+data class CoreIdResult (
+    var `id`: kotlin.String, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreIdResult: FfiConverterRustBuffer<CoreIdResult> {
+    override fun read(buf: ByteBuffer): CoreIdResult {
+        return CoreIdResult(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreIdResult) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreIdResult, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
 data class CoreLibrary (
     var `playlists`: List<CoreCard>, 
     var `albums`: List<CoreCard>, 
     var `artists`: List<CoreCard>, 
     var `history`: List<CoreTrack>, 
     var `uploads`: List<CoreTrack>, 
+    /**
+     * Saved podcast shows (only when podcasts are turned on).
+     */
+    var `podcasts`: List<CoreCard>, 
     var `error`: kotlin.String
 ) {
     
@@ -1813,6 +2711,7 @@ public object FfiConverterTypeCoreLibrary: FfiConverterRustBuffer<CoreLibrary> {
             FfiConverterSequenceTypeCoreCard.read(buf),
             FfiConverterSequenceTypeCoreTrack.read(buf),
             FfiConverterSequenceTypeCoreTrack.read(buf),
+            FfiConverterSequenceTypeCoreCard.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -1823,6 +2722,7 @@ public object FfiConverterTypeCoreLibrary: FfiConverterRustBuffer<CoreLibrary> {
             FfiConverterSequenceTypeCoreCard.allocationSize(value.`artists`) +
             FfiConverterSequenceTypeCoreTrack.allocationSize(value.`history`) +
             FfiConverterSequenceTypeCoreTrack.allocationSize(value.`uploads`) +
+            FfiConverterSequenceTypeCoreCard.allocationSize(value.`podcasts`) +
             FfiConverterString.allocationSize(value.`error`)
     )
 
@@ -1832,6 +2732,7 @@ public object FfiConverterTypeCoreLibrary: FfiConverterRustBuffer<CoreLibrary> {
             FfiConverterSequenceTypeCoreCard.write(value.`artists`, buf)
             FfiConverterSequenceTypeCoreTrack.write(value.`history`, buf)
             FfiConverterSequenceTypeCoreTrack.write(value.`uploads`, buf)
+            FfiConverterSequenceTypeCoreCard.write(value.`podcasts`, buf)
             FfiConverterString.write(value.`error`, buf)
     }
 }
@@ -2077,6 +2978,164 @@ public object FfiConverterTypeCoreMood: FfiConverterRustBuffer<CoreMood> {
 
 
 
+data class CoreRecognizeResult (
+    var `found`: kotlin.Boolean, 
+    var `title`: kotlin.String, 
+    var `artist`: kotlin.String, 
+    /**
+     * The matched song's video id, when YouTube Music has it as a song.
+     */
+    var `videoId`: kotlin.String, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreRecognizeResult: FfiConverterRustBuffer<CoreRecognizeResult> {
+    override fun read(buf: ByteBuffer): CoreRecognizeResult {
+        return CoreRecognizeResult(
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreRecognizeResult) = (
+            FfiConverterBoolean.allocationSize(value.`found`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`artist`) +
+            FfiConverterString.allocationSize(value.`videoId`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreRecognizeResult, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`found`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`artist`, buf)
+            FfiConverterString.write(value.`videoId`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+data class CoreResolved (
+    /**
+     * "song", "album", "playlist" or "artist".
+     */
+    var `kind`: kotlin.String, 
+    var `id`: kotlin.String, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreResolved: FfiConverterRustBuffer<CoreResolved> {
+    override fun read(buf: ByteBuffer): CoreResolved {
+        return CoreResolved(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreResolved) = (
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreResolved, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+data class CoreScopedSearch (
+    var `tracks`: List<CoreTrack>, 
+    var `episodes`: List<CoreTrack>, 
+    var `cards`: List<CoreCard>, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreScopedSearch: FfiConverterRustBuffer<CoreScopedSearch> {
+    override fun read(buf: ByteBuffer): CoreScopedSearch {
+        return CoreScopedSearch(
+            FfiConverterSequenceTypeCoreTrack.read(buf),
+            FfiConverterSequenceTypeCoreTrack.read(buf),
+            FfiConverterSequenceTypeCoreCard.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreScopedSearch) = (
+            FfiConverterSequenceTypeCoreTrack.allocationSize(value.`tracks`) +
+            FfiConverterSequenceTypeCoreTrack.allocationSize(value.`episodes`) +
+            FfiConverterSequenceTypeCoreCard.allocationSize(value.`cards`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreScopedSearch, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreTrack.write(value.`tracks`, buf)
+            FfiConverterSequenceTypeCoreTrack.write(value.`episodes`, buf)
+            FfiConverterSequenceTypeCoreCard.write(value.`cards`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+data class CoreScrobbleStatus (
+    var `user`: kotlin.String, 
+    var `server`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreScrobbleStatus: FfiConverterRustBuffer<CoreScrobbleStatus> {
+    override fun read(buf: ByteBuffer): CoreScrobbleStatus {
+        return CoreScrobbleStatus(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreScrobbleStatus) = (
+            FfiConverterString.allocationSize(value.`user`) +
+            FfiConverterString.allocationSize(value.`server`)
+    )
+
+    override fun write(value: CoreScrobbleStatus, buf: ByteBuffer) {
+            FfiConverterString.write(value.`user`, buf)
+            FfiConverterString.write(value.`server`, buf)
+    }
+}
+
+
+
 data class CoreSegment (
     var `start`: kotlin.Double, 
     var `end`: kotlin.Double, 
@@ -2188,6 +3247,81 @@ public object FfiConverterTypeCoreShelf: FfiConverterRustBuffer<CoreShelf> {
 
 
 
+data class CoreSortOption (
+    var `name`: kotlin.String, 
+    var `on`: kotlin.Boolean, 
+    var `manual`: kotlin.Boolean, 
+    /**
+     * The `browse/edit_playlist` actions JSON that saves this order.
+     */
+    var `actionsJson`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSortOption: FfiConverterRustBuffer<CoreSortOption> {
+    override fun read(buf: ByteBuffer): CoreSortOption {
+        return CoreSortOption(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSortOption) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`on`) +
+            FfiConverterBoolean.allocationSize(value.`manual`) +
+            FfiConverterString.allocationSize(value.`actionsJson`)
+    )
+
+    override fun write(value: CoreSortOption, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`on`, buf)
+            FfiConverterBoolean.write(value.`manual`, buf)
+            FfiConverterString.write(value.`actionsJson`, buf)
+    }
+}
+
+
+
+data class CoreSortOptions (
+    var `items`: List<CoreSortOption>, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSortOptions: FfiConverterRustBuffer<CoreSortOptions> {
+    override fun read(buf: ByteBuffer): CoreSortOptions {
+        return CoreSortOptions(
+            FfiConverterSequenceTypeCoreSortOption.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSortOptions) = (
+            FfiConverterSequenceTypeCoreSortOption.allocationSize(value.`items`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreSortOptions, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreSortOption.write(value.`items`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
 /**
  * A playable stream URL for one track, resolved for direct playback by the
  * platform player (ExoPlayer on Android). `error` is empty on success and
@@ -2242,6 +3376,77 @@ public object FfiConverterTypeCoreStream: FfiConverterRustBuffer<CoreStream> {
 
 
 
+data class CoreSuggestion (
+    var `text`: kotlin.String, 
+    /**
+     * Removes a past search from the account's history; empty for plain terms.
+     */
+    var `forget`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSuggestion: FfiConverterRustBuffer<CoreSuggestion> {
+    override fun read(buf: ByteBuffer): CoreSuggestion {
+        return CoreSuggestion(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSuggestion) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterString.allocationSize(value.`forget`)
+    )
+
+    override fun write(value: CoreSuggestion, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterString.write(value.`forget`, buf)
+    }
+}
+
+
+
+data class CoreSuggestions (
+    var `items`: List<CoreSuggestion>, 
+    var `cards`: List<CoreCard>, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSuggestions: FfiConverterRustBuffer<CoreSuggestions> {
+    override fun read(buf: ByteBuffer): CoreSuggestions {
+        return CoreSuggestions(
+            FfiConverterSequenceTypeCoreSuggestion.read(buf),
+            FfiConverterSequenceTypeCoreCard.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSuggestions) = (
+            FfiConverterSequenceTypeCoreSuggestion.allocationSize(value.`items`) +
+            FfiConverterSequenceTypeCoreCard.allocationSize(value.`cards`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreSuggestions, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCoreSuggestion.write(value.`items`, buf)
+            FfiConverterSequenceTypeCoreCard.write(value.`cards`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
 data class CoreTrack (
     var `id`: kotlin.String, 
     var `title`: kotlin.String, 
@@ -2256,7 +3461,20 @@ data class CoreTrack (
     /**
      * The album's browse id, when the listing named one.
      */
-    var `albumId`: kotlin.String
+    var `albumId`: kotlin.String, 
+    /**
+     * Marked explicit (the "E" badge).
+     */
+    var `explicit`: kotlin.Boolean, 
+    /**
+     * This row's playlist entry id (`setVideoId`), for remove/move in an owned
+     * playlist; empty outside one.
+     */
+    var `setId`: kotlin.String, 
+    /**
+     * The delete-upload entity id when this is one of the account's uploads.
+     */
+    var `uploadEntity`: kotlin.String
 ) {
     
     companion object
@@ -2276,6 +3494,9 @@ public object FfiConverterTypeCoreTrack: FfiConverterRustBuffer<CoreTrack> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -2287,7 +3508,10 @@ public object FfiConverterTypeCoreTrack: FfiConverterRustBuffer<CoreTrack> {
             FfiConverterString.allocationSize(value.`thumbUrl`) +
             FfiConverterString.allocationSize(value.`album`) +
             FfiConverterString.allocationSize(value.`artistId`) +
-            FfiConverterString.allocationSize(value.`albumId`)
+            FfiConverterString.allocationSize(value.`albumId`) +
+            FfiConverterBoolean.allocationSize(value.`explicit`) +
+            FfiConverterString.allocationSize(value.`setId`) +
+            FfiConverterString.allocationSize(value.`uploadEntity`)
     )
 
     override fun write(value: CoreTrack, buf: ByteBuffer) {
@@ -2299,6 +3523,9 @@ public object FfiConverterTypeCoreTrack: FfiConverterRustBuffer<CoreTrack> {
             FfiConverterString.write(value.`album`, buf)
             FfiConverterString.write(value.`artistId`, buf)
             FfiConverterString.write(value.`albumId`, buf)
+            FfiConverterBoolean.write(value.`explicit`, buf)
+            FfiConverterString.write(value.`setId`, buf)
+            FfiConverterString.write(value.`uploadEntity`, buf)
     }
 }
 
@@ -2426,6 +3653,34 @@ public object FfiConverterSequenceTypeCoreCard: FfiConverterRustBuffer<List<Core
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCoreCard.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreChannel: FfiConverterRustBuffer<List<CoreChannel>> {
+    override fun read(buf: ByteBuffer): List<CoreChannel> {
+        val len = buf.getInt()
+        return List<CoreChannel>(len) {
+            FfiConverterTypeCoreChannel.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreChannel>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreChannel.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreChannel>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreChannel.write(it, buf)
         }
     }
 }
@@ -2660,6 +3915,62 @@ public object FfiConverterSequenceTypeCoreShelf: FfiConverterRustBuffer<List<Cor
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreSortOption: FfiConverterRustBuffer<List<CoreSortOption>> {
+    override fun read(buf: ByteBuffer): List<CoreSortOption> {
+        val len = buf.getInt()
+        return List<CoreSortOption>(len) {
+            FfiConverterTypeCoreSortOption.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreSortOption>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreSortOption.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreSortOption>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreSortOption.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCoreSuggestion: FfiConverterRustBuffer<List<CoreSuggestion>> {
+    override fun read(buf: ByteBuffer): List<CoreSuggestion> {
+        val len = buf.getInt()
+        return List<CoreSuggestion>(len) {
+            FfiConverterTypeCoreSuggestion.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreSuggestion>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreSuggestion.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreSuggestion>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreSuggestion.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<CoreTrack>> {
     override fun read(buf: ByteBuffer): List<CoreTrack> {
         val len = buf.getInt()
@@ -2691,11 +4002,193 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * Add songs to a playlist. `duplicates` is "ask" (the desktop default),
+         * "skip" or "add"; returns "duplicates" when "ask" found some already there.
+         */ fun `addToPlaylist`(`playlistId`: kotlin.String, `videoIds`: List<kotlin.String>, `duplicates`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_add_to_playlist(
+        FfiConverterString.lower(`playlistId`),FfiConverterSequenceString.lower(`videoIds`),FfiConverterString.lower(`duplicates`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Save one of a playlist's sort orders.
+         */ fun `applyPlaylistSort`(`id`: kotlin.String, `actionsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_apply_playlist_sort(
+        FfiConverterString.lower(`id`),FfiConverterString.lower(`actionsJson`),_status)
+}
+    )
+    }
+    
+
+        /**
          * An artist's subscription state and the channel id subscribe/unsubscribe takes.
          */ fun `artistInfo`(`id`: kotlin.String): CoreArtistInfo {
             return FfiConverterTypeCoreArtistInfo.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_artist_info(
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Forget a song's manually picked lyrics, back to the automatic sources.
+         */ fun `clearCustomLyrics`(`videoId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_clear_custom_lyrics(
+        FfiConverterString.lower(`videoId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The country codes YouTube offers, "code|name" per entry, for pickers.
+         */ fun `contentCountries`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_content_countries(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The language codes YouTube offers, "code|label" per entry, for pickers.
+         */ fun `contentLanguages`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_content_languages(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The content language/country codes song titles and shelves come in.
+         */ fun `contentLocale`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_content_locale(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Create a playlist, optionally seeded with one song. Returns its id.
+         */ fun `createPlaylist`(`title`: kotlin.String, `firstVideoId`: kotlin.String): CoreIdResult {
+            return FfiConverterTypeCoreIdResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_create_playlist(
+        FfiConverterString.lower(`title`),FfiConverterString.lower(`firstVideoId`),_status)
+}
+    )
+    }
+    
+ fun `deletePlaylist`(`id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_delete_playlist(
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Delete one of the account's uploaded songs, by its entity id
+         * (`CoreTrack.upload_entity`).
+         */ fun `deleteUpload`(`entity`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_delete_upload(
+        FfiConverterString.lower(`entity`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Rename/redescribe an owned playlist. `privacy` is "public"/"private", or
+         * empty to leave it unchanged.
+         */ fun `editPlaylist`(`id`: kotlin.String, `title`: kotlin.String, `description`: kotlin.String, `privacy`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_edit_playlist(
+        FfiConverterString.lower(`id`),FfiConverterString.lower(`title`),FfiConverterString.lower(`description`),FfiConverterString.lower(`privacy`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A playlist's metadata as CSV or JSON text (the desktop writes it to a file
+         * picked by the user; Android shares/saves the text instead).
+         */ fun `exportPlaylist`(`id`: kotlin.String, `title`: kotlin.String, `format`: kotlin.String): CoreExport {
+            return FfiConverterTypeCoreExport.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_export_playlist(
+        FfiConverterString.lower(`id`),FfiConverterString.lower(`title`),FfiConverterString.lower(`format`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * An artist's releases, videos and related shelves (below their top songs).
+         */ fun `fetchArtistDetail`(`id`: kotlin.String): CoreHome {
+            return FfiConverterTypeCoreHome.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_artist_detail(
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The account's channels for the switcher (Settings › Account on the desktop).
+         */ fun `fetchChannels`(): CoreChannels {
+            return FfiConverterTypeCoreChannels.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_channels(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The charts page: most-played songs and chart playlists for the content
+         * language's country (Settings › Song info on the desktop).
+         */ fun `fetchCharts`(): CoreCharts {
+            return FfiConverterTypeCoreCharts.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_charts(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * An owned playlist's collaboration state and invite link.
+         */ fun `fetchCollaboration`(`id`: kotlin.String): CoreCollaboration {
+            return FfiConverterTypeCoreCollaboration.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_collaboration(
         FfiConverterString.lower(`id`),_status)
 }
     )
@@ -2816,6 +4309,45 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * New album releases.
+         */ fun `fetchNewAlbums`(): CoreCards {
+            return FfiConverterTypeCoreCards.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_new_albums(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * An owned playlist's sort orders (title, artist, recently added, …), as the
+         * desktop's sort menu offers them.
+         */ fun `fetchPlaylistSorts`(`id`: kotlin.String): CoreSortOptions {
+            return FfiConverterTypeCoreSortOptions.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_playlist_sorts(
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A batch of an own playlist's suggested songs (the desktop's "Suggested"
+         * section when editing a playlist). Empty `token` starts from the playlist's
+         * own token; the result's continuation is the reload token for the next batch.
+         */ fun `fetchPlaylistSuggestions`(`id`: kotlin.String, `token`: kotlin.String, `refresh`: kotlin.Boolean): TrackPage {
+            return FfiConverterTypeTrackPage.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_playlist_suggestions(
+        FfiConverterString.lower(`id`),FfiConverterString.lower(`token`),FfiConverterBoolean.lower(`refresh`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Radio seeded from a track: songs to queue and play next, desktop-style.
          */ fun `fetchRadio`(`videoId`: kotlin.String): TrackPage {
             return FfiConverterTypeTrackPage.lift(
@@ -2840,12 +4372,37 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * Search-box suggestions: terms (past searches first when signed in) and the
+         * songs/artists/albums they most likely mean, as the desktop shows them.
+         */ fun `fetchSuggestions`(`query`: kotlin.String): CoreSuggestions {
+            return FfiConverterTypeCoreSuggestions.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_suggestions(
+        FfiConverterString.lower(`query`),_status)
+}
+    )
+    }
+    
+
+        /**
          * One track by video id (a pasted/deep link): its listing rows resolved to a `Track`.
          */ fun `fetchTrack`(`videoId`: kotlin.String): TrackPage {
             return FfiConverterTypeTrackPage.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_fetch_track(
         FfiConverterString.lower(`videoId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Remove one past search from the account's search history.
+         */ fun `forgetSuggestion`(`token`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_forget_suggestion(
+        FfiConverterString.lower(`token`),_status)
 }
     )
     }
@@ -2897,6 +4454,143 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * Host: forget the requests already applied from `jam_poll`.
+         */ fun `jamClearRequests`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_clear_requests(
+        _status)
+}
+    
+    
+
+        /**
+         * Start a Listen Together room as its host. Returns JSON `{code,url,error}`.
+         */ fun `jamCreateRoom`(`name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_create_room(
+        FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Join a room by its code (the 6 characters, or the `JM…` long form).
+         */ fun `jamJoinRoom`(`code`: kotlin.String, `name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_join_room(
+        FfiConverterString.lower(`code`),FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Leave the room (as host, this closes it for everyone).
+         */ fun `jamLeave`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_leave(
+        _status)
+}
+    
+    
+
+        /**
+         * The room snapshot as JSON: membership, permissions, the host's queue and
+         * playback (with the position already advanced to now), and — for the host —
+         * the guests' pending requests (`cmd` is the desktop's `jam::Cmd` JSON).
+         */ fun `jamPoll`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_poll(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Guest: ask the host to do something (`jam::Cmd` JSON, e.g.
+         * `{"k":"add","track":{…}}`, `{"k":"skip"}`, `{"k":"seek","pos":123}`).
+         */ fun `jamRequest`(`cmdJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_request(
+        FfiConverterString.lower(`cmdJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Host: publish the queue and playback (`jam::RoomState` JSON).
+         */ fun `jamSendState`(`stateJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_send_state(
+        FfiConverterString.lower(`stateJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Host: publish only playback position/play state (the desktop's heartbeat).
+         */ fun `jamSendTick`(`vid`: kotlin.String, `posMs`: kotlin.Long, `playing`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_send_tick(
+        FfiConverterString.lower(`vid`),FfiConverterLong.lower(`posMs`),FfiConverterBoolean.lower(`playing`),_status)
+}
+    
+    
+
+        /**
+         * Host: set what guests may do (control playback, add songs).
+         */ fun `jamSetControl`(`on`: kotlin.Boolean, `queue`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_jam_set_control(
+        FfiConverterBoolean.lower(`on`),FfiConverterBoolean.lower(`queue`),_status)
+}
+    
+    
+
+        /**
+         * Connect ListenBrainz with a user token (and optional other server address).
+         * Returns the account name, or "error: …".
+         */ fun `listenbrainzConnect`(`token`: kotlin.String, `server`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_listenbrainz_connect(
+        FfiConverterString.lower(`token`),FfiConverterString.lower(`server`),_status)
+}
+    )
+    }
+    
+ fun `listenbrainzDisconnect`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_listenbrainz_disconnect(
+        _status)
+}
+    
+    
+ fun `listenbrainzStatus`(): CoreScrobbleStatus {
+            return FfiConverterTypeCoreScrobbleStatus.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_listenbrainz_status(
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * Romanization/translation extras for a source's lines, index-aligned with
          * `lines` (empty string where an entry has none). `target` is a language
          * code like "id" or "en".
@@ -2925,6 +4619,53 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * Move a playlist row (`set_id`) to just before `before_set_id`, or to the
+         * end when that is empty.
+         */ fun `moveInPlaylist`(`playlistId`: kotlin.String, `setId`: kotlin.String, `beforeSetId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_move_in_playlist(
+        FfiConverterString.lower(`playlistId`),FfiConverterString.lower(`setId`),FfiConverterString.lower(`beforeSetId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Like or unlike a comment, by the action token its page carried
+         * (`CoreComment.like_action` / `unlike_action`).
+         */ fun `performCommentAction`(`action`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_perform_comment_action(
+        FfiConverterString.lower(`action`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Ids of the signed-in account's playlists that already contain a song.
+         */ fun `playlistsContaining`(`videoId`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_playlists_containing(
+        FfiConverterString.lower(`videoId`),_status)
+}
+    )
+    }
+    
+ fun `podcastsEnabled`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_podcasts_enabled(
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * The most recent proxy failure detail (resolve error, upstream status and
          * the URL's `ip=`), for the UI to show instead of a bare 502.
          */ fun `proxyLastError`(): kotlin.String {
@@ -2932,6 +4673,53 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_proxy_last_error(
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * The proxy setting: "off", "system", or the custom address itself.
+         */ fun `proxySetting`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_proxy_setting(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Identify a few seconds of microphone audio (mono samples at
+         * `sample_rate` Hz) with the same Shazam fingerprinting the desktop uses,
+         * then match it to a song in the account's catalogue.
+         */ fun `recognizeAudio`(`samples`: List<kotlin.Float>, `sampleRate`: kotlin.Long): CoreRecognizeResult {
+            return FfiConverterTypeCoreRecognizeResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_recognize_audio(
+        FfiConverterSequenceFloat.lower(`samples`),FfiConverterLong.lower(`sampleRate`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Remove rows from an owned playlist, by parallel `set_ids`/`video_ids` lists.
+         */ fun `removeFromPlaylist`(`playlistId`: kotlin.String, `setIds`: List<kotlin.String>, `videoIds`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_remove_from_playlist(
+        FfiConverterString.lower(`playlistId`),FfiConverterSequenceString.lower(`setIds`),FfiConverterSequenceString.lower(`videoIds`),_status)
+}
+    )
+    }
+    
+ fun `removePlaylistCover`(`id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_remove_playlist_cover(
+        FfiConverterString.lower(`id`),_status)
 }
     )
     }
@@ -2965,6 +4753,19 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * What a pasted/opened link points at: a song, album, playlist or artist.
+         * Parses locally first (like a desktop paste); only unknown forms ask YouTube.
+         */ fun `resolveLink`(`url`: kotlin.String): CoreResolved {
+            return FfiConverterTypeCoreResolved.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_resolve_link(
+        FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Resolve a track id (a YouTube video id) to a direct audio stream URL.
          *
          * Uses the anonymous InnerTube clients in `innertube` (visionOS first, iOS
@@ -2989,6 +4790,15 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_resolve_stream_url(
         FfiConverterString.lower(`videoId`),FfiConverterString.lower(`quality`),_status)
+}
+    )
+    }
+    
+ fun `restrictedMode`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_restricted_mode(
+        _status)
 }
     )
     }
@@ -3031,6 +4841,40 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     )
     }
     
+
+        /**
+         * Submit a listen that reached the half-length / four-minute mark.
+         */ fun `scrobbleListen`(`videoId`: kotlin.String, `title`: kotlin.String, `artist`: kotlin.String, `album`: kotlin.String, `durationSecs`: kotlin.Long, `startedUnix`: kotlin.Long)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_scrobble_listen(
+        FfiConverterString.lower(`videoId`),FfiConverterString.lower(`title`),FfiConverterString.lower(`artist`),FfiConverterString.lower(`album`),FfiConverterLong.lower(`durationSecs`),FfiConverterLong.lower(`startedUnix`),_status)
+}
+    
+    
+
+        /**
+         * Tell ListenBrainz what started playing ("playing now").
+         */ fun `scrobbleNowPlaying`(`videoId`: kotlin.String, `title`: kotlin.String, `artist`: kotlin.String, `album`: kotlin.String, `durationSecs`: kotlin.Long)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_scrobble_now_playing(
+        FfiConverterString.lower(`videoId`),FfiConverterString.lower(`title`),FfiConverterString.lower(`artist`),FfiConverterString.lower(`album`),FfiConverterLong.lower(`durationSecs`),_status)
+}
+    
+    
+
+        /**
+         * Search only your library (`scope` "library") or your uploads ("uploads").
+         */ fun `searchInScope`(`query`: kotlin.String, `scope`: kotlin.String): CoreScopedSearch {
+            return FfiConverterTypeCoreScopedSearch.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_search_in_scope(
+        FfiConverterString.lower(`query`),FfiConverterString.lower(`scope`),_status)
+}
+    )
+    }
+    
  fun `searchTracks`(`query`: kotlin.String, `videos`: kotlin.Boolean): TrackPage {
             return FfiConverterTypeTrackPage.lift(
     uniffiRustCall() { _status ->
@@ -3048,6 +4892,32 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_search_tracks_more(
         FfiConverterString.lower(`token`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Change collaboration: "on"/"off" (collaborate switch) or
+         * "allow"/"disallow" (let new collaborators join).
+         */ fun `setCollaboration`(`id`: kotlin.String, `change`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_collaboration(
+        FfiConverterString.lower(`id`),FfiConverterString.lower(`change`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Set the content language (and country), as Settings › Song info does. The
+         * codes are validated against YouTube's own lists; unknown ones are ignored.
+         */ fun `setContentLocale`(`hl`: kotlin.String, `gl`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_content_locale(
+        FfiConverterString.lower(`hl`),FfiConverterString.lower(`gl`),_status)
 }
     )
     }
@@ -3070,6 +4940,68 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_like(
         FfiConverterString.lower(`videoId`),FfiConverterBoolean.lower(`like`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Set an owned playlist's cover picture from JPEG bytes (the desktop's
+         * pencil on its artwork), as `backend.rs` does for `CoverChange::Set`.
+         */ fun `setPlaylistCover`(`id`: kotlin.String, `jpeg`: kotlin.ByteArray): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_playlist_cover(
+        FfiConverterString.lower(`id`),FfiConverterByteArray.lower(`jpeg`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Turn podcasts (shows and episodes in the library) on or off; persisted
+         * here because this library builds a fresh `Api` per call.
+         */ fun `setPodcastsEnabled`(`on`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_podcasts_enabled(
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    
+    
+
+        /**
+         * Save a proxy setting (`mode` "off"/"system"/"custom" with `url`) and apply
+         * it at once. Returns "" or the reason it was refused.
+         */ fun `setProxy`(`mode`: kotlin.String, `url`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_proxy(
+        FfiConverterString.lower(`mode`),FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * YouTube Restricted Mode: leaves explicit songs (and more) out of answers.
+         */ fun `setRestrictedMode`(`on`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_restricted_mode(
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    
+    
+
+        /**
+         * Pin or unpin an item on the Speed dial, when YouTube Music offered the
+         * toggle for it this run (Listen again cards).
+         */ fun `setSpeedDial`(`kind`: kotlin.String, `id`: kotlin.String, `pinned`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_speed_dial(
+        FfiConverterString.lower(`kind`),FfiConverterString.lower(`id`),FfiConverterBoolean.lower(`pinned`),_status)
 }
     )
     }
@@ -3135,6 +5067,19 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * Whether an item is pinned to the Speed dial (Listen again): 1 yes, 0 no,
+         * -1 unknown (no Listen again card has carried its pin toggle this run).
+         */ fun `speedDialState`(`kind`: kotlin.String, `id`: kotlin.String): kotlin.Long {
+            return FfiConverterLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_speed_dial_state(
+        FfiConverterString.lower(`kind`),FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
          * SponsorBlock segments to skip for a video (music videos mostly; songs have none).
          */ fun `sponsorSegments`(`videoId`: kotlin.String): CoreSegments {
             return FfiConverterTypeCoreSegments.lift(
@@ -3173,6 +5118,155 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_start_stream_proxy(
         FfiConverterString.lower(`videoId`),FfiConverterString.lower(`quality`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Act as another of the account's channels (`page_id` empty = the account's own).
+         */ fun `switchChannel`(`pageId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_switch_channel(
+        FfiConverterString.lower(`pageId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The Spotify account state as JSON (`state`, `name`, `library` entries).
+         */ fun `transferAccount`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_account(
+        _status)
+}
+    )
+    }
+    
+ fun `transferCancel`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_cancel(
+        _status)
+}
+    
+    
+
+        /**
+         * Review answer for one doubt: "keep" (the first match), "skip", or "pick"
+         * candidate `pick`.
+         */ fun `transferDecide`(`doubtPosition`: kotlin.Long, `decision`: kotlin.String, `pick`: kotlin.Long)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_decide(
+        FfiConverterLong.lower(`doubtPosition`),FfiConverterString.lower(`decision`),FfiConverterLong.lower(`pick`),_status)
+}
+    
+    
+
+        /**
+         * Leave the review and save what was chosen.
+         */ fun `transferFinishReview`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_finish_review(
+        _status)
+}
+    
+    
+
+        /**
+         * Look up a pasted Spotify playlist link/URI (also works signed out).
+         */ fun `transferLookup`(`link`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_lookup(
+        FfiConverterString.lower(`link`),_status)
+}
+    
+    
+
+        /**
+         * The lookup's outcome as JSON (`pending`, or `name`/`owner`/`count`/`art`,
+         * or `error`).
+         */ fun `transferLookupStatus`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_lookup_status(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * A stopped transfer that can be picked back up, as JSON (`present`, `name`,
+         * `searched`, `total`).
+         */ fun `transferResumable`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_resumable(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Save the Spotify `sp_dc` cookie (Settings › Connections on the desktop).
+         */ fun `transferSetCookie`(`spDc`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_set_cookie(
+        FfiConverterString.lower(`spDc`),_status)
+}
+    
+    
+ fun `transferSetPaused`(`paused`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_set_paused(
+        FfiConverterBoolean.lower(`paused`),_status)
+}
+    
+    
+
+        /**
+         * Start copying a Spotify playlist (or Liked Songs) to a new private
+         * playlist or to Liked Music. `resume` picks a stopped transfer back up.
+         */ fun `transferStart`(`sourceKind`: kotlin.String, `sourceValue`: kotlin.String, `destKind`: kotlin.String, `destValue`: kotlin.String, `resume`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_start(
+        FfiConverterString.lower(`sourceKind`),FfiConverterString.lower(`sourceValue`),FfiConverterString.lower(`destKind`),FfiConverterString.lower(`destValue`),FfiConverterBoolean.lower(`resume`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The running transfer's progress as JSON (phase, counts, doubts with their
+         * candidates, summary), for the settings screen to poll.
+         */ fun `transferStatus`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_transfer_status(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Upload one audio file from `path` to the account's uploads.
+         */ fun `uploadAudioFile`(`path`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_upload_audio_file(
+        FfiConverterString.lower(`path`),_status)
 }
     )
     }
