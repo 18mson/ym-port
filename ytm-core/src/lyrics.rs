@@ -160,10 +160,10 @@ impl Provider {
             Provider::LrclibSynced | Provider::LrclibPlain => "LRCLib",
             Provider::LegatoSynced => "KuGou (Legato)",
             Provider::NeteaseWord | Provider::NeteaseSynced | Provider::NeteasePlain => "NetEase Cloud Music",
-            Provider::OriginalRetimed => crate::tr!("player-lyrics-original-retimed"),
+            Provider::OriginalRetimed => "Timed from the original",
             Provider::YoutubePlain => "YouTube Music",
             Provider::MusixmatchSaved => "Musixmatch",
-            Provider::LocalSynced | Provider::LocalPlain => crate::tr!("lyrics-source-local-file"),
+            Provider::LocalSynced | Provider::LocalPlain => "Local file",
         }
     }
 

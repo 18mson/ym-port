@@ -436,9 +436,11 @@ impl Collection {
     /// The number of tracks or episodes in this collection.
     pub fn item_count(&self, count: u64) -> String {
         if self.is_show() {
-            crate::tr!("status-episodes", count = count)
+            if count == 1 { "1 episode".to_owned() } else { format!("{count} episodes") }
+        } else if count == 1 {
+            "1 song".to_owned()
         } else {
-            crate::tr!("status-songs", count = count)
+            format!("{count} songs")
         }
     }
 

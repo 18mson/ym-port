@@ -921,6 +921,22 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -954,9 +970,25 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_create_playlist(`title`: RustBuffer.ByValue,`firstVideoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_delete_download(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_delete_playlist(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_delete_upload(`entity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_download_clear_kept(`videoIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_download_is_indexed(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_ytm_core_fn_func_download_relist(`keptIds`: RustBuffer.ByValue,`listsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_download_set_cleanup(`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_download_tag_kept(`videoId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`playlistIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_download_track(`videoId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`artist`: RustBuffer.ByValue,`artistId`: RustBuffer.ByValue,`album`: RustBuffer.ByValue,`albumId`: RustBuffer.ByValue,`durationSecs`: Long,`thumbUrl`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,`lyricsMode`: RustBuffer.ByValue,`perList`: Byte,`perArtist`: Byte,`opusOnly`: Byte,`listId`: RustBuffer.ByValue,`listTitle`: RustBuffer.ByValue,`listAlbum`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_downloaded_tracks(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_edit_playlist(`id`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,`privacy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1276,9 +1308,25 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_create_playlist(
     ): Short
+    fun uniffi_ytm_core_checksum_func_delete_download(
+    ): Short
     fun uniffi_ytm_core_checksum_func_delete_playlist(
     ): Short
     fun uniffi_ytm_core_checksum_func_delete_upload(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_download_clear_kept(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_download_is_indexed(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_download_relist(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_download_set_cleanup(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_download_tag_kept(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_download_track(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_downloaded_tracks(
     ): Short
     fun uniffi_ytm_core_checksum_func_edit_playlist(
     ): Short
@@ -1512,10 +1560,34 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_create_playlist() != 48104.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_delete_download() != 1825.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_delete_playlist() != 20341.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_delete_upload() != 14851.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_download_clear_kept() != 10702.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_download_is_indexed() != 6990.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_download_relist() != 48788.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_download_set_cleanup() != 59405.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_download_tag_kept() != 58149.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_download_track() != 64460.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_downloaded_tracks() != 58220.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_edit_playlist() != 47488.toShort()) {
@@ -2536,6 +2608,100 @@ public object FfiConverterTypeCoreCredits: FfiConverterRustBuffer<CoreCredits> {
     override fun write(value: CoreCredits, buf: ByteBuffer) {
             FfiConverterSequenceTypeCoreCredit.write(value.`items`, buf)
             FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+/**
+ * Outcome of a [download_track] call: the saved file's path, or the error.
+ */
+data class CoreDownloadResult (
+    var `ok`: kotlin.Boolean, 
+    var `path`: kotlin.String, 
+    var `error`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDownloadResult: FfiConverterRustBuffer<CoreDownloadResult> {
+    override fun read(buf: ByteBuffer): CoreDownloadResult {
+        return CoreDownloadResult(
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDownloadResult) = (
+            FfiConverterBoolean.allocationSize(value.`ok`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: CoreDownloadResult, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`ok`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+/**
+ * One downloaded song as listed in Library › Downloads.
+ */
+data class CoreDownloadedTrack (
+    var `id`: kotlin.String, 
+    var `title`: kotlin.String, 
+    var `artist`: kotlin.String, 
+    var `album`: kotlin.String, 
+    var `durationSecs`: kotlin.Long, 
+    var `thumbUrl`: kotlin.String, 
+    var `path`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDownloadedTrack: FfiConverterRustBuffer<CoreDownloadedTrack> {
+    override fun read(buf: ByteBuffer): CoreDownloadedTrack {
+        return CoreDownloadedTrack(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDownloadedTrack) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`artist`) +
+            FfiConverterString.allocationSize(value.`album`) +
+            FfiConverterLong.allocationSize(value.`durationSecs`) +
+            FfiConverterString.allocationSize(value.`thumbUrl`) +
+            FfiConverterString.allocationSize(value.`path`)
+    )
+
+    override fun write(value: CoreDownloadedTrack, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`artist`, buf)
+            FfiConverterString.write(value.`album`, buf)
+            FfiConverterLong.write(value.`durationSecs`, buf)
+            FfiConverterString.write(value.`thumbUrl`, buf)
+            FfiConverterString.write(value.`path`, buf)
     }
 }
 
@@ -3755,6 +3921,34 @@ public object FfiConverterSequenceTypeCoreCredit: FfiConverterRustBuffer<List<Co
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreDownloadedTrack: FfiConverterRustBuffer<List<CoreDownloadedTrack>> {
+    override fun read(buf: ByteBuffer): List<CoreDownloadedTrack> {
+        val len = buf.getInt()
+        return List<CoreDownloadedTrack>(len) {
+            FfiConverterTypeCoreDownloadedTrack.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreDownloadedTrack>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreDownloadedTrack.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreDownloadedTrack>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreDownloadedTrack.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreLyricLine: FfiConverterRustBuffer<List<CoreLyricLine>> {
     override fun read(buf: ByteBuffer): List<CoreLyricLine> {
         val len = buf.getInt()
@@ -4105,6 +4299,19 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     )
     }
     
+
+        /**
+         * Delete a downloaded song (file, lyrics and index entry). Returns "" on
+         * success (or when it was not downloaded), else the error.
+         */ fun `deleteDownload`(`videoId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_delete_download(
+        FfiConverterString.lower(`videoId`),_status)
+}
+    )
+    }
+    
  fun `deletePlaylist`(`id`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -4123,6 +4330,97 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_delete_upload(
         FfiConverterString.lower(`entity`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * These songs are the listener's own downloads now: no kept playlist may
+         * clean them up.
+         */ fun `downloadClearKept`(`videoIds`: List<kotlin.String>)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_clear_kept(
+        FfiConverterSequenceString.lower(`videoIds`),_status)
+}
+    
+    
+
+        /**
+         * Whether the core downloader has this song indexed (file present or not).
+         */ fun `downloadIsIndexed`(`videoId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_is_indexed(
+        FfiConverterString.lower(`videoId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Reconcile kept playlists: `lists_json` is `[[listId, [songId, ...]], ...]`
+         * for every kept playlist read whole. Returns the ids deleted by cleanup.
+         */ fun `downloadRelist`(`keptIds`: List<kotlin.String>, `listsJson`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_relist(
+        FfiConverterSequenceString.lower(`keptIds`),FfiConverterString.lower(`listsJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Turn kept-playlist cleanup on/off (songs a kept playlist no longer lists
+         * are deleted only when this is on; see [download_relist]).
+         */ fun `downloadSetCleanup`(`on`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_set_cleanup(
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    
+    
+
+        /**
+         * Mark the just-saved file at `path` as downloaded *for* these kept
+         * playlists (cleanup may later delete it when none lists it any more).
+         */ fun `downloadTagKept`(`videoId`: kotlin.String, `path`: kotlin.String, `playlistIds`: List<kotlin.String>)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_tag_kept(
+        FfiConverterString.lower(`videoId`),FfiConverterString.lower(`path`),FfiConverterSequenceString.lower(`playlistIds`),_status)
+}
+    
+    
+
+        /**
+         * Download one song with the restored upstream downloader: resolve the
+         * best stream for the chosen format (AAC/Opus, MP3 converted from Opus),
+         * fetch it in-process (same egress the resolver saw, so no 403), embed
+         * cover art and — unless lyrics mode is "off" — the fetched lyrics, and
+         * save it tagged into the downloads folder (in its list's own folder when
+         * `per_list` and a list is given). Idempotent: an already-downloaded song
+         * returns its existing path. Blocking; call off the main thread.
+         */ fun `downloadTrack`(`videoId`: kotlin.String, `title`: kotlin.String, `artist`: kotlin.String, `artistId`: kotlin.String, `album`: kotlin.String, `albumId`: kotlin.String, `durationSecs`: kotlin.Long, `thumbUrl`: kotlin.String, `format`: kotlin.String, `lyricsMode`: kotlin.String, `perList`: kotlin.Boolean, `perArtist`: kotlin.Boolean, `opusOnly`: kotlin.Boolean, `listId`: kotlin.String, `listTitle`: kotlin.String, `listAlbum`: kotlin.Boolean): CoreDownloadResult {
+            return FfiConverterTypeCoreDownloadResult.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_track(
+        FfiConverterString.lower(`videoId`),FfiConverterString.lower(`title`),FfiConverterString.lower(`artist`),FfiConverterString.lower(`artistId`),FfiConverterString.lower(`album`),FfiConverterString.lower(`albumId`),FfiConverterLong.lower(`durationSecs`),FfiConverterString.lower(`thumbUrl`),FfiConverterString.lower(`format`),FfiConverterString.lower(`lyricsMode`),FfiConverterBoolean.lower(`perList`),FfiConverterBoolean.lower(`perArtist`),FfiConverterBoolean.lower(`opusOnly`),FfiConverterString.lower(`listId`),FfiConverterString.lower(`listTitle`),FfiConverterBoolean.lower(`listAlbum`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Every downloaded song in the core index whose file is present.
+         */ fun `downloadedTracks`(): List<CoreDownloadedTrack> {
+            return FfiConverterSequenceTypeCoreDownloadedTrack.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_downloaded_tracks(
+        _status)
 }
     )
     }

@@ -694,21 +694,21 @@ mod tests {
     fn a_reading_lines_up_with_the_kanji_it_belongs_to() {
         assert_eq!(
             segs("夜に駆ける", "Yoru ni kakeru"),
-            [("夜", "よる"), ("に", ""), ("駆", "か"), ("ける", "")]
+            [("夜".to_string(), "よる".to_string()), ("に".to_string(), "".to_string()), ("駆".to_string(), "か".to_string()), ("ける".to_string(), "".to_string())]
         );
         // 明日行 is one run of kanji, so it carries the run's whole reading.
         assert_eq!(
             segs("今日は明日行く", "kyō wa ashita iku"),
-            [("今日", "きょう"), ("は", ""), ("明日行", "あしたい"), ("く", "")]
+            [("今日".to_string(), "きょう".to_string()), ("は".to_string(), "".to_string()), ("明日行".to_string(), "あしたい".to_string()), ("く".to_string(), "".to_string())]
         );
         assert_eq!(
             segs("東京は日本の首都です", "Tōkyō wa Nihon no shuto desu"),
-            [("東京", "とうきょう"), ("は", ""), ("日本", "にほん"), ("の", ""), ("首都", "しゅと"), ("です", "")]
+            [("東京".to_string(), "とうきょう".to_string()), ("は".to_string(), "".to_string()), ("日本".to_string(), "にほん".to_string()), ("の".to_string(), "".to_string()), ("首都".to_string(), "しゅと".to_string()), ("です".to_string(), "".to_string())]
         );
         // The doubled consonant of がっこう is a っ in the reading.
         assert_eq!(
             segs("学校は近いです", "gakkou wa chikai desu"),
-            [("学校", "がっこう"), ("は", ""), ("近", "ちか"), ("いです", "")]
+            [("学校".to_string(), "がっこう".to_string()), ("は".to_string(), "".to_string()), ("近".to_string(), "ちか".to_string()), ("いです".to_string(), "".to_string())]
         );
     }
 

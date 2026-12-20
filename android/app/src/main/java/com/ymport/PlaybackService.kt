@@ -6,12 +6,24 @@ import android.media.audiofx.Equalizer
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
+import androidx.compose.runtime.mutableStateOf
 import androidx.media3.session.MediaSessionService
+import java.io.File
+
+/** The ExoPlayer audio session id, published for the visualizer (same process). */
+object AudioSessionHolder {
+    val sessionIdState = mutableStateOf(0)
+}
 
 /** User-Agent the current stream was resolved with; see [DynamicUaDataSourceFactory]. */
 object PlaybackHeaders {
@@ -92,6 +104,7 @@ object AudioFx {
             }
         } catch (e: Exception) {
             Log.w("ymport-player", "equalizer unavailable: ${e.message}")
+            AppLog.w("eq", "device equalizer unavailable", e)
             equalizer = null
         }
     }
@@ -134,11 +147,9 @@ object AudioFx {
             val range = eq.bandLevelRange
             val min = range[0].toInt()
             val max = range[1].toInt()
+            val stretched = EqMath.stretch(gainsMb, bands)
             for (band in 0 until bands) {
-                val src = if (gainsMb.size == bands) band
-                else if (bands == 1) gainsMb.lastIndex / 2
-                else (band * (gainsMb.size - 1) + (bands - 1) / 2) / (bands - 1)
-                val gain = gainsMb[src.coerceIn(0, gainsMb.lastIndex)].coerceIn(min, max).toShort()
+                val gain = EqMath.clamp(stretched[band], min..max).toShort()
                 try {
                     eq.setBandLevel(band.toShort(), gain)
                 } catch (e: Exception) { }
@@ -167,10 +178,10 @@ object AudioFx {
             val range = eq.bandLevelRange
             val min = range[0].toInt()
             val max = range[1].toInt()
+            // Stretch the preset gains over however many bands exist.
+            val stretched = EqMath.stretch(gains, bands)
             for (band in 0 until bands) {
-                // Stretch the five preset gains over however many bands exist.
-                val src = if (bands == 1) 2 else (band * (gains.size - 1) + (bands - 1) / 2) / (bands - 1)
-                val gain = gains[src.coerceIn(0, gains.lastIndex)].coerceIn(min, max).toShort()
+                val gain = EqMath.clamp(stretched[band], min..max).toShort()
                 try {
                     eq.setBandLevel(band.toShort(), gain)
                 } catch (e: Exception) { }
@@ -194,10 +205,58 @@ object AudioFx {
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
 
+    /** On-disk audio cache (Settings › Audio cache); null when disabled/unavailable. */
+    private var audioCache: SimpleCache? = null
+
+    /**
+     * The data-source stack: the loopback-proxy HTTP factory, optionally
+     * wrapped in a [SimpleCache]. Cache keys: a `?v=<video id>` query on
+     * proxy URLs (added by the UI) makes the same song cache-hit across
+     * plays even though each play registers a fresh proxy token; anything
+     * else (HLS segments, local files never reach here) keys by full URL.
+     * Read from prefs at service start, like the EQ preset, so a change
+     * applies on the next app start.
+     */
+    private fun buildDataSourceFactory(): DataSource.Factory {
+        val upstream = DynamicUaDataSourceFactory()
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        // A clear requested from Settings: safe here because no SimpleCache
+        // instance exists yet (deleting under a live one would corrupt it).
+        if (prefs.getBoolean("clear_audio_cache_on_start", false)) {
+            try {
+                File(cacheDir, "audio-cache").deleteRecursively()
+            } catch (e: Exception) {
+                AppLog.swallowed("audio-cache-clear", e)
+            }
+            prefs.edit().remove("clear_audio_cache_on_start").apply()
+        }
+        if (!prefs.getBoolean("audio_cache", true)) return upstream
+        val capBytes = prefs.getInt("audio_cache_mb", 256).coerceIn(16, 2048) * 1024L * 1024L
+        return try {
+            val cache = SimpleCache(
+                File(cacheDir, "audio-cache"),
+                LeastRecentlyUsedCacheEvictor(capBytes),
+                StandaloneDatabaseProvider(this)
+            )
+            audioCache = cache
+            CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory(upstream)
+                .setCacheKeyFactory { spec ->
+                    spec.key ?: spec.uri.getQueryParameter("v") ?: spec.uri.toString()
+                }
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } catch (e: Exception) {
+            AppLog.swallowed("audio-cache", e)
+            upstream
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this)
         val mediaSourceFactory =
-            DefaultMediaSourceFactory(this).setDataSourceFactory(DynamicUaDataSourceFactory())
+            DefaultMediaSourceFactory(this).setDataSourceFactory(buildDataSourceFactory())
         val player =
             ExoPlayer.Builder(this)
                 .setMediaSourceFactory(mediaSourceFactory)
@@ -216,8 +275,14 @@ class PlaybackService : MediaSessionService() {
                     "service playback error code=${error.errorCode} ${error.errorCodeName} " +
                         "msg=${error.message} cause=${error.cause}"
                 )
+                AppLog.e(
+                    "playback-service",
+                    "code=${error.errorCode} ${error.errorCodeName} msg=${error.message}",
+                    error.cause
+                )
             }
         })
+        AudioSessionHolder.sessionIdState.value = player.audioSessionId
         AudioFx.attach(this, player.audioSessionId)
         mediaSession = MediaSession.Builder(this, player).build()
     }
@@ -240,6 +305,12 @@ class PlaybackService : MediaSessionService() {
             release()
             mediaSession = null
         }
+        try {
+            audioCache?.release()
+        } catch (e: Exception) {
+            AppLog.swallowed("audio-cache-release", e)
+        }
+        audioCache = null
         super.onDestroy()
     }
 }

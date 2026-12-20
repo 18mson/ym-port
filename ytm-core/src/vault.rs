@@ -22,6 +22,12 @@ pub fn set(name: &str, data_dir: &Path, value: &[u8]) -> anyhow::Result<()> {
     let path = file(data_dir, name);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
+        // The folder holding the secrets is owner-only too, not just the files.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
     }
     // Write-then-rename so a crash mid-write never leaves a torn secret.
     let tmp = path.with_extension("tmp");

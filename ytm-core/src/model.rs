@@ -7,6 +7,33 @@ pub struct Thumb {
     pub height: u32,
 }
 
+impl Thumb {
+    /// UV rect of the centered 16:9 part of an image `width × height` pixels, from its own
+    /// shape: a 4:3 video thumbnail loses its letterbox bars (the middle 75%), a 3:2 one
+    /// its middle 84%, a square cover its top and bottom, a wider image its sides. Never
+    /// stretched. Test-only here: the Android UI crops with Compose, the desktop drew
+    /// with egui (upstream `model.rs` has this unconditionally).
+    #[cfg(test)]
+    pub fn wide_uv_for(width: u32, height: u32) -> egui::Rect {
+        use egui::{pos2, Rect};
+        const TARGET: f32 = 16.0 / 9.0;
+        let ratio = if width > 0 && height > 0 { width as f32 / height as f32 } else { TARGET };
+        if ratio > TARGET {
+            let w = TARGET / ratio;
+            Rect::from_min_max(pos2(0.5 - w / 2.0, 0.0), pos2(0.5 + w / 2.0, 1.0))
+        } else {
+            let h = ratio / TARGET;
+            Rect::from_min_max(pos2(0.0, 0.5 - h / 2.0), pos2(1.0, 0.5 + h / 2.0))
+        }
+    }
+
+    /// [`Thumb::wide_uv_for`] using this thumbnail's listed pixel dimensions.
+    #[cfg(test)]
+    pub fn wide_uv(&self) -> egui::Rect {
+        Self::wide_uv_for(self.width, self.height)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Link {
     pub name: String,

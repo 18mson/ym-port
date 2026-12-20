@@ -226,11 +226,11 @@ pub fn size_text(bytes: u64) -> String {
     const MB: f64 = 1024.0 * 1024.0;
     let mb = bytes as f64 / MB;
     if mb >= 1024.0 {
-        crate::tr!("settings-size-gb", size = crate::i18n::decimal(&format!("{:.1}", mb / 1024.0)))
+        format!("{:.1} GB", mb / 1024.0)
     } else if bytes > 0 && mb < 1.0 {
-        crate::tr!("settings-size-under-mb").to_owned()
+        "Less than 1 MB".to_owned()
     } else {
-        crate::tr!("settings-size-mb", size = (mb.round() as u64).to_string())
+        format!("{} MB", mb.round() as u64)
     }
 }
 

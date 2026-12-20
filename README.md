@@ -10,7 +10,7 @@ The UI is in English. Lyrics are loaded once on the player page and reused by th
 
 The launcher icon is an adaptive vinyl-and-play mark on a crimson gradient, with a deepened gradient in dark mode and a monochrome layer for Android 13+ themed icons. The mini player is a translucent floating card over the page content (what is behind it shows through); it only appears while a song is queued, and swiping it away stops playback and clears the queue.
 
-Current release: **0.3.0**.
+Current release: **0.4.0**.
 
 ## Prerequisites
 
@@ -48,17 +48,10 @@ cargo run -p uniffi-bindgen -- generate \
 ```bash
 cd android
 gradle :app:assembleDebug     # debug APK  -> app/build/outputs/apk/debug/app-debug.apk
-gradle :app:assembleRelease   # release APK (unsigned) -> app/build/outputs/apk/release/app-release-unsigned.apk
+gradle :app:assembleRelease   # release APK -> app/build/outputs/apk/release/app-release.apk (signed when keystore.properties exists, else app-release-unsigned.apk)
 ```
 
-Release builds have no signing config wired up yet, so the release APK is unsigned. To install/share it, sign it with `apksigner` from the Android build-tools, e.g. with your own release keystore:
-
-```bash
-$ANDROID_HOME/build-tools/36.0.0/apksigner sign \
-  --ks <path-to-keystore> --ks-key-alias <alias> \
-  --out ym-port-0.1.0-release.apk \
-  android/app/build/outputs/apk/release/app-release-unsigned.apk
-```
+Release signing is wired through `android/keystore.properties` (git-ignored, never commit it) with `storeFile` (relative to `android/` or absolute), `storePassword`, `keyAlias` and `keyPassword`. With it, `assembleRelease` produces a signed APK directly; without it, the build stays unsigned as before (sign manually with `apksigner` if you prefer). The wiring was verified end-to-end with a throwaway keystore (`apksigner verify` v2); R8/minify is still off pending a device-tested keep-rules pass.
 
 Keep the keystore and its password somewhere safe (never commit them — see `.gitignore`): Android requires the same signing key for every update of an installed app.
 
@@ -91,7 +84,8 @@ like/dislike/save/subscribe, queue (find, remove, reorder, clear upcoming),
 song radio and autoplay, repeat/shuffle, sleep timer (minutes or end of
 track), playback speed, A-B repeat, SponsorBlock, heatmap, comments,
 credits, related, synced lyrics (all sources, manual search, custom lyrics,
-reset, romanization/translation, and separate Romaji/Furigana toggles for
+reset, romanization/translation (with a remembered choice of translation
+language), and separate Romaji/Furigana toggles for
 Japanese lyrics on the full-screen lyrics page), downloads, account sign-in by cookie and
 channel switching, deep links for songs/albums/playlists/artists (incl.
 shared text), proxy settings (system/off/custom, applied at once), content
@@ -101,7 +95,8 @@ appearance with accent colours, playlist create/edit (title, description,
 privacy, cover photo)/delete, add to playlist (incl. from a song's
 long-press menu), remove/move playlist rows, playlist sort orders,
 playlist collaboration (invite link), and playlist export (CSV/JSON, copied
-to the clipboard); playback speed and transpose (pitch), smart shuffle,
+to the clipboard); playback speed (optional keep-pitch/record-style toggle)
+and transpose (pitch), smart shuffle,
 uploading your own songs (and deleting uploads), comment likes, Speed-dial
 pins on Home, and a manual update check against GitHub releases; Listen
 Together (Jam) rooms — host or join by code, the host's queue/playback is

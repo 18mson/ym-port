@@ -476,7 +476,7 @@ pub fn fetch_home() -> CoreHome {
     runtime().block_on(async {
         let api = ytmapi::Api::new(&data_dir());
         let auth = api.account().is_some();
-        home_from_result(ytm::home(&api, None, auth, false).await)
+        home_from_result(ytm::home(&api, None, auth, ytm::home_videos()).await)
     })
 }
 
@@ -490,7 +490,7 @@ pub fn fetch_home_more(token: String) -> CoreHome {
     runtime().block_on(async move {
         let api = ytmapi::Api::new(&data_dir());
         let auth = api.account().is_some();
-        home_from_result(ytm::home_more(&api, &token, auth, false).await)
+        home_from_result(ytm::home_more(&api, &token, auth, ytm::home_videos()).await)
     })
 }
 
@@ -2025,7 +2025,10 @@ async fn handle_proxy_conn(mut socket: tokio::net::TcpStream) {
         return;
     }
     if let Some(rest) = path.strip_prefix("/h/") {
-        let hls_token = rest.split('/').next().unwrap_or_default().to_owned();
+        // Split on '?' too, like /s/ below: a trailing query must not break
+        // the token (the Android player currently sends none here — see
+        // withCacheKey in YtmPortApp.kt for why).
+        let hls_token = rest.split(|c| c == '/' || c == '?').next().unwrap_or_default().to_owned();
         handle_hls_playlist(&mut socket, &hls_token, &host).await;
         return;
     }
@@ -2430,6 +2433,13 @@ pub fn set_podcasts_enabled(on: bool) {
     let _ = std::fs::write(data_dir().join("podcasts"), if on { "1" } else { "0" });
 }
 
+/// Whether music-video sections are included in the Home feed.
+#[uniffi::export]
+pub fn set_home_videos(on: bool) {
+    ytm::set_home_videos(on);
+    let _ = std::fs::write(data_dir().join("home_videos"), if on { "1" } else { "0" });
+}
+
 /// The account's channels for the switcher (Settings › Account on the desktop).
 #[uniffi::export]
 pub fn fetch_channels() -> CoreChannels {
@@ -2536,6 +2546,266 @@ pub fn export_playlist(id: String, title: String, format: String) -> CoreExport 
             Err(e) => CoreExport { text: String::new(), filename: format!("playlist.{ext}"), error: format!("{e:#}") },
         }
     })
+}
+
+/// One downloaded song as listed in Library › Downloads.
+#[derive(uniffi::Record)]
+pub struct CoreDownloadedTrack {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_secs: i64,
+    pub thumb_url: String,
+    pub path: String,
+}
+
+/// Outcome of a [download_track] call: the saved file's path, or the error.
+#[derive(uniffi::Record)]
+pub struct CoreDownloadResult {
+    pub ok: bool,
+    pub path: String,
+    pub error: String,
+}
+
+/// Download one song with the restored upstream downloader: resolve the
+/// best stream for the chosen format (AAC/Opus, MP3 converted from Opus),
+/// fetch it in-process (same egress the resolver saw, so no 403), embed
+/// cover art and — unless lyrics mode is "off" — the fetched lyrics, and
+/// save it tagged into the downloads folder (in its list's own folder when
+/// `per_list` and a list is given). Idempotent: an already-downloaded song
+/// returns its existing path. Blocking; call off the main thread.
+#[allow(clippy::too_many_arguments)]
+#[uniffi::export]
+pub fn download_track(
+    video_id: String,
+    title: String,
+    artist: String,
+    artist_id: String,
+    album: String,
+    album_id: String,
+    duration_secs: i64,
+    thumb_url: String,
+    format: String,
+    lyrics_mode: String,
+    per_list: bool,
+    per_artist: bool,
+    opus_only: bool,
+    list_id: String,
+    list_title: String,
+    list_album: bool,
+) -> CoreDownloadResult {
+    let video_id = video_id.trim().to_owned();
+    if video_id.is_empty() || video_id == "demo" {
+        return CoreDownloadResult { ok: false, path: String::new(), error: "no track selected".into() };
+    }
+    let fail = |error: String| CoreDownloadResult { ok: false, path: String::new(), error };
+    // The user's current choices, as the desktop keeps them as settings.
+    downloads::set_format(downloads::FileFormat::from_key(&format));
+    downloads::set_file_lyrics(downloads::FileLyrics::from_key(&lyrics_mode));
+    downloads::set_per_list(per_list);
+    downloads::set_per_artist(per_artist);
+    downloads::set_opus_only(opus_only);
+    // Already downloaded (index entry with its file there): take that file.
+    if downloads::indexed(&video_id) {
+        if let Some(p) = downloads::path(&video_id) {
+            return CoreDownloadResult { ok: true, path: p.to_string_lossy().into_owned(), error: String::new() };
+        }
+    }
+    let track = model::Track {
+        id: video_id.clone(),
+        title: title.clone(),
+        artists: if artist.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![model::Link { name: artist.clone(), id: (!artist_id.trim().is_empty()).then(|| artist_id.clone()) }]
+        },
+        album: (!album.trim().is_empty()).then(|| model::Link {
+            name: album.clone(),
+            id: (!album_id.trim().is_empty()).then(|| album_id.clone()),
+        }),
+        duration: (duration_secs > 0).then_some(duration_secs as u32),
+        thumbs: if thumb_url.trim().is_empty() {
+            Vec::new()
+        } else {
+            vec![model::Thumb { url: thumb_url.clone(), width: 0, height: 0 }]
+        },
+        ..Default::default()
+    };
+    let want_mp3 = format.trim() == "mp3";
+    let quality = if format.trim() == "opus" || want_mp3 { "opus" } else { "aac" };
+    runtime().block_on(async move {
+        // Resolve + fetch, one retry with a fresh resolution on failure
+        // (an expired/IP-mismatched URL is the usual cause).
+        let mut last_err = String::new();
+        let mut fetched: Option<(Vec<u8>, innertube::Stream)> = None;
+        for _attempt in 0..2 {
+            let (stream, ua) = match resolve_inner(&video_id, quality).await {
+                Ok(v) => v,
+                Err(e) => {
+                    last_err = e;
+                    continue;
+                }
+            };
+            if opus_only && format.trim() == "opus" && !stream.opus {
+                return fail("This song has no Opus stream, and downloads are set to skip those.".into());
+            }
+            let resp = proxy::http().get(&stream.url).header("User-Agent", &ua).send().await;
+            match resp {
+                Ok(r) if r.status().is_success() => match r.bytes().await {
+                    Ok(b) => {
+                        fetched = Some((b.to_vec(), stream));
+                        break;
+                    }
+                    Err(e) => last_err = format!("{e:#}"),
+                },
+                Ok(r) => last_err = format!("download failed: HTTP {}", r.status()),
+                Err(e) => last_err = format!("{e:#}"),
+            }
+        }
+        let Some((mut audio, stream)) = fetched else {
+            return fail(format!("Download failed: {last_err}"));
+        };
+        if want_mp3 {
+            match tokio::task::spawn_blocking(move || crate::mp3::encode_mp3(audio)).await {
+                Ok(Ok(mp3)) => audio = mp3,
+                Ok(Err(e)) => return fail(format!("MP3 conversion failed: {e:#}")),
+                Err(e) => return fail(format!("MP3 conversion failed: {e}")),
+            }
+        }
+        // Cover art, best effort (a tagged file without a cover still plays).
+        let cover = match model::pick(&track.thumbs, 120).map(|u| model::sized(u, 1200)) {
+            Some(url) => {
+                let resp = proxy::http().get(&url).send().await.ok();
+                match resp {
+                    Some(r) if r.status().is_success() => r.bytes().await.ok().map(|b| b.to_vec()),
+                    _ => None,
+                }
+            }
+            None => None,
+        };
+        // Lyrics for the file tag, unless off: fetch the same set the lyrics
+        // page shows and hand it to the downloader's sidecar store.
+        if lyrics_mode.trim() != "off" {
+            let api = ytmapi::Api::new(&data_dir());
+            let (bare_song, main_artist) = ytm::lyrics_names(&track);
+            let query = lyrics::Query {
+                video_id: &track.id,
+                song: &track.title,
+                artist: &track.artist_line(),
+                album: track.album.as_ref().map(|a| a.name.as_str()),
+                duration: track.duration,
+                bare_song: &bare_song,
+                main_artist: &main_artist,
+            };
+            let client = lyrics::Client::new(proxy::http(), &data_dir());
+            let set = if let Some(custom) = client.load_custom(&video_id) {
+                Some(custom)
+            } else {
+                client.fetch(&query, ytm::lyrics(&api, &video_id)).await.ok()
+            };
+            if let Some(set) = set {
+                if !set.sources.is_empty() {
+                    downloads::save_lyrics(&video_id, &set);
+                }
+            }
+        }
+        let duration_ms = if stream.duration_ms > 0 {
+            stream.duration_ms
+        } else {
+            (duration_secs.max(0) as u64) * 1000
+        };
+        let folder = if per_list && !list_id.trim().is_empty() {
+            Some(downloads::ListFolder::of(
+                list_id.trim(),
+                &list_title,
+                list_album,
+                std::slice::from_ref(&track),
+                per_artist,
+            ))
+        } else {
+            None
+        };
+        let id = video_id.clone();
+        match tokio::task::spawn_blocking(move || {
+            downloads::save(&track, &audio, duration_ms, stream.loudness_db, cover, None, folder.as_ref())
+        })
+        .await
+        {
+            Ok(Ok(path)) => {
+                log::info!("downloaded {id} to {}", path.display());
+                CoreDownloadResult { ok: true, path: path.to_string_lossy().into_owned(), error: String::new() }
+            }
+            Ok(Err(e)) => fail(format!("{e:#}")),
+            Err(e) => fail(format!("{e}")),
+        }
+    })
+}
+
+/// Every downloaded song in the core index whose file is present.
+#[uniffi::export]
+pub fn downloaded_tracks() -> Vec<CoreDownloadedTrack> {
+    downloads::all()
+        .into_iter()
+        .filter_map(|t| {
+            let path = downloads::path(&t.id)?;
+            let thumb_url = model::pick_thumb(&t.thumbs, 0).map(|th| th.url.clone()).unwrap_or_default();
+            Some(CoreDownloadedTrack {
+                id: t.id.clone(),
+                title: t.title.clone(),
+                artist: t.artist_line(),
+                album: t.album.as_ref().map(|a| a.name.clone()).unwrap_or_default(),
+                duration_secs: t.duration.map(|d| d as i64).unwrap_or(-1),
+                thumb_url,
+                path: path.to_string_lossy().into_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Whether the core downloader has this song indexed (file present or not).
+#[uniffi::export]
+pub fn download_is_indexed(video_id: String) -> bool {
+    downloads::indexed(video_id.trim())
+}
+
+/// Delete a downloaded song (file, lyrics and index entry). Returns "" on
+/// success (or when it was not downloaded), else the error.
+#[uniffi::export]
+pub fn delete_download(video_id: String) -> String {
+    match downloads::delete(video_id.trim()) {
+        Ok(_) => String::new(),
+        Err(e) => format!("{e:#}"),
+    }
+}
+
+/// Turn kept-playlist cleanup on/off (songs a kept playlist no longer lists
+/// are deleted only when this is on; see [download_relist]).
+#[uniffi::export]
+pub fn download_set_cleanup(on: bool) {
+    downloads::set_cleanup(on);
+}
+
+/// Mark the just-saved file at `path` as downloaded *for* these kept
+/// playlists (cleanup may later delete it when none lists it any more).
+#[uniffi::export]
+pub fn download_tag_kept(video_id: String, path: String, playlist_ids: Vec<String>) {
+    downloads::tag_kept(video_id.trim(), std::path::Path::new(&path), &playlist_ids);
+}
+
+/// These songs are the listener's own downloads now: no kept playlist may
+/// clean them up.
+#[uniffi::export]
+pub fn download_clear_kept(video_ids: Vec<String>) {
+    downloads::clear_kept(&video_ids);
+}
+
+/// Reconcile kept playlists: `lists_json` is `[[listId, [songId, ...]], ...]`
+/// for every kept playlist read whole. Returns the ids deleted by cleanup.
+#[uniffi::export]
+pub fn download_relist(kept_ids: Vec<String>, lists_json: String) -> Vec<String> {
+    let lists: Vec<(String, Vec<String>)> = serde_json::from_str(&lists_json).unwrap_or_default();
+    downloads::relist(&kept_ids, &lists).into_iter().map(|(id, _)| id).collect()
 }
 
 /// The proxy setting: "off", "system", or the custom address itself.
@@ -3608,6 +3878,19 @@ pub fn init_core(config_dir: String, cache_dir: String) -> bool {
     let _ = CACHE_DIR.set(std::path::PathBuf::from(cache_dir));
     proxy::init(&data_dir());
     listenbrainz::init(&data_dir());
+    // Downloads live in <files>/downloads (the same folder the pre-core
+    // Android downloader used, so legacy .ts files sit alongside). The
+    // per-call settings (format/lyrics/folders) are applied by
+    // download_track, which owns the user's current choices.
+    downloads::init(
+        &data_dir(),
+        &data_dir().join("downloads").to_string_lossy(),
+        false,
+        downloads::FileLyrics::Synced,
+        downloads::FileFormat::Aac,
+        false,
+    );
     ytm::set_podcasts(std::fs::read_to_string(data_dir().join("podcasts")).map(|s| s.trim() == "1").unwrap_or(false));
+    ytm::set_home_videos(std::fs::read_to_string(data_dir().join("home_videos")).map(|s| s.trim() == "1").unwrap_or(false));
     true
 }

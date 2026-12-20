@@ -43,6 +43,19 @@ pub fn podcasts() -> bool {
     PODCASTS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether music-video sections are shown on Home (Settings › Music videos
+/// on Home). Off (the default, as upstream), `home`/`home_more` leave them
+/// out while parsing.
+static HOME_VIDEOS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_home_videos(on: bool) {
+    HOME_VIDEOS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn home_videos() -> bool {
+    HOME_VIDEOS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// A podcast show's page id is "MPSP" and its playlist's id. It's kept whole as the
 /// playlist's id here, since the show's page is what lists its episodes; this is the
 /// playlist id itself, for what YouTube takes that by (saving it, sharing it).

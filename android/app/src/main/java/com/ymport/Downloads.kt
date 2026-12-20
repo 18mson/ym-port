@@ -1,35 +1,73 @@
 package com.ymport
 
 import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
-import uniffi.ytm_core.startHlsProxy
+import uniffi.ytm_core.deleteDownload
+import uniffi.ytm_core.downloadClearKept
+import uniffi.ytm_core.downloadIsIndexed
+import uniffi.ytm_core.downloadRelist
+import uniffi.ytm_core.downloadSetCleanup
+import uniffi.ytm_core.downloadTagKept
+import uniffi.ytm_core.downloadTrack
+import uniffi.ytm_core.downloadedTracks
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
-/** One downloaded track: an audio file in filesDir/downloads plus its sidecar metadata. */
+/** Human size for a downloaded file, e.g. "4.2 MB" (truncated, locale-free). */
+internal fun formatDownloadSize(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> {
+        val tenths = bytes * 10 / (1024 * 1024)
+        "${tenths / 10}.${tenths % 10} MB"
+    }
+    bytes >= 1024 -> "${bytes / 1024} KB"
+    else -> "$bytes B"
+}
+
+/** One downloaded track: a file produced by the core downloader (tagged
+ *  .m4a/.opus/.mp3 in filesDir/downloads, indexed in downloads.json), or a
+ *  legacy `.ts` file from the pre-core downloader (see [Downloads.list]). */
 data class DownloadedTrack(
     val id: String,
     val title: String,
     val artist: String,
     val file: File,
     val thumbUrl: String = "",
+    val sizeBytes: Long = file.length(),
 )
 
 object Downloads {
+
     fun dir(context: Context): File = File(context.filesDir, "downloads").apply { mkdirs() }
 
     private fun metaFile(context: Context, id: String): File = File(dir(context), "$id.json")
-    private fun audioFile(context: Context, id: String, ext: String): File = File(dir(context), "$id.$ext")
 
     fun isDownloaded(context: Context, id: String): Boolean = list(context).any { it.id == id }
 
+    /**
+     * Core-downloaded songs (indexed, file present) merged with legacy
+     * pre-core `.ts` downloads still on disk (identified by their sidecar
+     * JSON, kept playable and deletable). Sorted by title, as before.
+     */
     fun list(context: Context): List<DownloadedTrack> {
-        val d = dir(context)
-        return d.listFiles()
+        val core = try {
+            downloadedTracks().map { t ->
+                DownloadedTrack(t.id, t.title, t.artist, File(t.path), t.thumbUrl)
+            }
+        } catch (e: Exception) {
+            AppLog.swallowed("downloads-list", e)
+            emptyList()
+        }
+        val corePaths = core.map { it.file.absolutePath }.toSet()
+        val coreIds = core.map { it.id }.toSet()
+        val legacy = dir(context).listFiles()
             ?.filter { it.isFile && !it.name.endsWith(".json") && fileExts.any { ext -> it.name.endsWith(ext) } }
+            ?.filter { it.absolutePath !in corePaths }
             ?.map { file ->
                 val id = file.name.substringBeforeLast('.')
                 val meta = try {
@@ -45,95 +83,166 @@ object Downloads {
                     thumbUrl = meta?.optString("thumb") ?: "",
                 )
             }
-            ?.sortedBy { it.title.lowercase() }
+            ?.filter { it.id !in coreIds }
             ?: emptyList()
+        return (core + legacy).sortedBy { it.title.lowercase() }
+    }
+
+
+    /** Share the downloaded file itself (via FileProvider) with other apps. */
+    fun share(context: Context, track: DownloadedTrack) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", track.file
+            )
+            val mime = when (track.file.extension.lowercase()) {
+                "m4a" -> "audio/mp4"
+                "opus", "ogg" -> "audio/ogg"
+                "mp3" -> "audio/mpeg"
+                "ts" -> "video/mp2t"
+                else -> "audio/*"
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_TEXT, "${track.title} — ${track.artist}")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(send, "Share download"))
+        } catch (e: Exception) {
+            AppLog.swallowed("downloads-share", e)
+            Toast.makeText(context, "Couldn't share: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun delete(context: Context, track: DownloadedTrack) {
-        track.file.delete()
+        val indexed = try {
+            downloadIsIndexed(track.id)
+        } catch (e: Exception) {
+            false
+        }
+        if (indexed) {
+            try {
+                val err = deleteDownload(track.id)
+                if (err.isNotBlank()) AppLog.w("downloads-delete", err)
+            } catch (e: Exception) {
+                AppLog.swallowed("downloads-delete", e)
+            }
+        } else {
+            track.file.delete()
+        }
+        // A legacy sidecar, if this was a legacy file.
         metaFile(context, track.id).delete()
     }
 
     /**
-     * Download through the loopback proxy's HLS path (the file path is
-     * refused with 403 on some networks, verified on device): fetch the
-     * generated playlist, then each segment in order, concatenating the
-     * MPEG-TS segments into one playable .ts file.
+     * Download one song through the core downloader (Settings › Downloads
+     * choices apply). [listId]/[listTitle]/[listAlbum] place the file in
+     * its list's folder when folder-per-list is on; [keptPlaylistId] tags
+     * the file for kept-playlist cleanup. Progress is coarse (the core
+     * call is one blocking fetch): 0.05 at start, 1 on success.
      * Returns null on success, an error message otherwise.
      */
-    suspend fun download(context: Context, item: TrackItem, onProgress: (Float) -> Unit): String? =
-        withContext(Dispatchers.IO) {
-            val playlistUrl = try {
-                startHlsProxy(item.id)
-            } catch (e: Exception) {
-                return@withContext "Couldn't start stream: ${e.message}"
+    suspend fun download(
+        context: Context,
+        item: TrackItem,
+        listId: String = "",
+        listTitle: String = "",
+        listAlbum: Boolean = false,
+        keptPlaylistId: String? = null,
+        onProgress: (Float) -> Unit = {}
+    ): String? = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        onProgress(0.05f)
+        try {
+            val res = downloadTrack(
+                item.id, item.title, item.artist, item.artistId,
+                item.album, item.albumId,
+                parseDurationSecs(item.duration),
+                item.thumbUrl,
+                prefs.getString("download_format", "aac") ?: "aac",
+                prefs.getString("download_lyrics", "synced") ?: "synced",
+                prefs.getBoolean("download_folder_per_list", false),
+                prefs.getBoolean("download_folder_per_artist", false),
+                prefs.getBoolean("download_opus_only", false),
+                listId, listTitle, listAlbum
+            )
+            if (!res.ok) {
+                return@withContext res.error.ifBlank { "Download failed" }
             }
-            if (playlistUrl.isBlank()) {
-                return@withContext "Couldn't start stream: no track selected"
-            }
-            val ext = "ts"
-            val out = audioFile(context, item.id, ext)
-            val part = File(dir(context), "${item.id}.$ext.part")
-            try {
-                fun httpGet(url: String): HttpURLConnection =
-                    (URL(url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15_000
-                        readTimeout = 30_000
-                    }
-
-                fun errorBody(conn: HttpURLConnection): String = try {
-                    conn.errorStream?.bufferedReader()?.readText()?.take(200) ?: ""
+            if (keptPlaylistId != null) {
+                try {
+                    downloadTagKept(item.id, res.path, listOf(keptPlaylistId))
                 } catch (e: Exception) {
-                    ""
+                    AppLog.swallowed("downloads-tag-kept", e)
                 }
+            }
+            onProgress(1f)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.swallowed("downloads-download", e)
+            "Download failed: ${e.message}"
+        }
+    }
 
-                val playlistConn = httpGet(playlistUrl)
-                if (playlistConn.responseCode !in 200..299) {
-                    return@withContext "Download failed: HTTP ${playlistConn.responseCode} ${errorBody(playlistConn)}"
-                }
-                val segmentUrls = playlistConn.inputStream.bufferedReader().readLines()
-                    .filter { it.startsWith("http") }
-                if (segmentUrls.isEmpty()) {
-                    return@withContext "Download failed: empty playlist"
-                }
-                part.outputStream().use { output ->
-                    segmentUrls.forEachIndexed { index, segUrl ->
-                        val conn = httpGet(segUrl)
-                        if (conn.responseCode !in 200..299) {
-                            throw IllegalStateException(
-                                "segment ${index + 1}/${segmentUrls.size}: HTTP ${conn.responseCode} ${errorBody(conn)}"
-                            )
-                        }
-                        conn.inputStream.use { input ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                output.write(buf, 0, n)
-                            }
-                        }
-                        onProgress((index + 1).toFloat() / segmentUrls.size)
-                    }
-                }
-                if (out.exists()) out.delete()
-                if (!part.renameTo(out)) {
-                    part.copyTo(out, overwrite = true)
-                    part.delete()
-                }
-                metaFile(context, item.id).writeText(
-                    JSONObject()
-                        .put("title", item.title)
-                        .put("artist", item.artist)
-                        .put("thumb", item.thumbUrl)
-                        .toString()
-                )
-                onProgress(1f)
-                null
+    // -- Kept-downloaded playlists -------------------------------------------
+    // Ids persist in prefs; the core tracks which files were saved *for*
+    // them (tag_kept) and deletes only on relist when cleanup is on.
+
+    fun keptPlaylists(context: Context): Set<String> =
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getStringSet("kept_playlists", emptySet()) ?: emptySet()
+
+    fun setKeptPlaylist(context: Context, id: String, kept: Boolean) {
+        val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val next = keptPlaylists(context).toMutableSet()
+        if (kept) next.add(id) else next.remove(id)
+        prefs.edit().putStringSet("kept_playlists", next).apply()
+        if (!kept) {
+            try {
+                downloadClearKept(listOf(id))
             } catch (e: Exception) {
-                part.delete()
-                "Download failed: ${e.message}"
+                AppLog.swallowed("downloads-clear-kept", e)
             }
         }
+    }
+
+    fun applyCleanupSetting(context: Context) {
+        try {
+            downloadSetCleanup(
+                context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                    .getBoolean("kept_cleanup", false)
+            )
+        } catch (e: Exception) {
+            AppLog.swallowed("downloads-cleanup-setting", e)
+        }
+    }
+
+    /**
+     * Reconcile kept playlists with the core after [tracks] (the current
+     * playlist, read whole) changed: retags kept_for for this list and,
+     * when every kept playlist is in [lists] and cleanup is on, deletes
+     * songs no kept playlist lists any more. Returns deleted ids.
+     */
+    fun relist(context: Context, lists: Map<String, List<String>>): List<String> {
+        val kept = keptPlaylists(context)
+        val json = JSONArray().apply {
+            for ((listId, songIds) in lists) {
+                put(JSONArray().apply {
+                    put(listId)
+                    put(JSONArray(songIds))
+                })
+            }
+        }.toString()
+        return try {
+            downloadRelist(kept.toList(), json)
+        } catch (e: Exception) {
+            AppLog.swallowed("downloads-relist", e)
+            emptyList()
+        }
+    }
 
     private val fileExts = listOf(".m4a", ".webm", ".opus", ".mp3", ".ts")
 }

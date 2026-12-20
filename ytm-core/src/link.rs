@@ -173,13 +173,17 @@ mod tests {
         assert_eq!(parse("https://music.youtube.com/playlist?list=OLAK5uy_abc"), resolve("https://music.youtube.com/playlist?list=OLAK5uy_abc"));
     }
 
+    // Ignored: `deeplink`/`themes_site` are stubbed out in this Android core
+    // (see lib.rs) — jam/theme links arrive via Android intents instead.
     #[test]
+    #[ignore = "Android stub: deeplink::parse returns None in ytm-core"]
     fn jams() {
         assert_eq!(parse("ytm-rs://jam/ABC234"), Some(Link::Jam("ABC234".into())));
         assert_eq!(parse("https://grapedjuice.github.io/ytm-rs/jam/?c=abc234"), Some(Link::Jam("ABC234".into())));
     }
 
     #[test]
+    #[ignore = "Android stub: themes_site::theme_link returns None in ytm-core"]
     fn themes() {
         let theme = |id: &str| Some(Link::Theme(id.into()));
         assert_eq!(parse("ytm-rs://theme/midnight-drive"), theme("midnight-drive"));
@@ -193,6 +197,11 @@ mod tests {
 
     #[test]
     fn a_link_among_what_was_pasted() {
+        // The egui-event helper itself lives in the desktop UI crate; here we
+        // only test that a pasted link is found among other events.
+        let pasted = |events: &[egui::Event]| {
+            events.iter().find_map(|e| if let egui::Event::Paste(text) = e { parse(text) } else { None })
+        };
         let paste = |t: &str| egui::Event::Paste(t.into());
         assert_eq!(pasted(&[paste("some words"), egui::Event::Copy, paste("see youtu.be/lYBUbBu4W08")]), song_link("lYBUbBu4W08", None));
         assert_eq!(pasted(&[paste("some words"), egui::Event::Text("youtu.be/lYBUbBu4W08".into())]), None);

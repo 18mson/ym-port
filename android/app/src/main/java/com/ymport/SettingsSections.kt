@@ -1,17 +1,15 @@
 package com.ymport
 
 import android.content.Context
-import android.widget.Toast
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Link
@@ -28,250 +26,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import uniffi.ytm_core.CoreCard
 import uniffi.ytm_core.accountStatus
-import uniffi.ytm_core.addToPlaylist
 import uniffi.ytm_core.contentCountries
 import uniffi.ytm_core.contentLanguages
 import uniffi.ytm_core.contentLocale
-import uniffi.ytm_core.createPlaylist
-import uniffi.ytm_core.editPlaylist
 import uniffi.ytm_core.fetchChannels
-import uniffi.ytm_core.fetchLibrary
-import uniffi.ytm_core.fetchPlaylistSuggestions
 import uniffi.ytm_core.listenbrainzConnect
 import uniffi.ytm_core.listenbrainzDisconnect
 import uniffi.ytm_core.listenbrainzStatus
-import uniffi.ytm_core.playlistsContaining
 import uniffi.ytm_core.proxySetting
 import uniffi.ytm_core.setContentLocale
 import uniffi.ytm_core.setProxy
 import uniffi.ytm_core.switchChannel
-
-/** Share a song as a YouTube Music link, like the player's Share button. */
-fun shareTrack(context: Context, track: TrackItem) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, "${track.title} — ${track.artist}\nhttps://music.youtube.com/watch?v=${track.id}")
-    }
-    context.startActivity(Intent.createChooser(intent, "Share"))
-}
-
-/** A radio-list dialog (sleep timer, playback speed, …). */
-@Composable
-fun <T> RadioChoiceDialog(
-    title: String,
-    options: List<Pair<T, String>>,
-    selected: T,
-    onPick: (T) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                options.forEach { (value, label) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(value) }.padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selected == value, onClick = { onPick(value) })
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(label)
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-/**
- * Pick one of the account's playlists to add a song to (the desktop's
- * "Add to playlist" menu). Playlists already containing the song are marked;
- * duplicates the account already has there follow the desktop's skip rule
- * unless the user taps again.
- */
-@Composable
-fun AddToPlaylistDialog(trackId: String, onDismiss: () -> Unit, onResult: (String?) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var playlists by remember { mutableStateOf<List<CoreCard>>(emptyList()) }
-    var containing by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var newTitle by remember { mutableStateOf("") }
-    var creating by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        try {
-            val lib = withContext(Dispatchers.IO) { fetchLibrary() }
-            if (lib.error.isNotBlank()) {
-                error = lib.error
-            } else {
-                playlists = lib.playlists
-                containing = withContext(Dispatchers.IO) { playlistsContaining(trackId) }.toSet()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.message ?: "Couldn't load your playlists"
-        }
-        loading = false
-    }
-
-    fun addTo(card: CoreCard, forceAdd: Boolean) {
-        scope.launch {
-            val err = withContext(Dispatchers.IO) {
-                addToPlaylist(card.id, listOf(trackId), if (forceAdd) "add" else "skip")
-            }
-            onResult(err.takeIf { it.isNotBlank() })
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add to playlist") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                if (loading) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (error != null) {
-                    Text(error!!, color = MaterialTheme.colorScheme.error)
-                } else {
-                    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                        items(playlists) { card ->
-                            val hasIt = containing.contains(card.id)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable { addTo(card, hasIt) }.padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AsyncThumb(card.thumbUrl, Modifier.size(40.dp))
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                                    if (hasIt) {
-                                        Text("Already in this playlist — tap to add a copy", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                if (hasIt) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                    if (playlists.isEmpty()) {
-                        Text("No playlists yet — create one below.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppTextField(
-                            value = newTitle,
-                            onValueChange = { newTitle = it },
-                            modifier = Modifier.weight(1f),
-                            placeholder = "New playlist title"
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            enabled = !creating && newTitle.isNotBlank(),
-                            onClick = {
-                                creating = true
-                                scope.launch {
-                                    try {
-                                        val made = withContext(Dispatchers.IO) { createPlaylist(newTitle.trim(), trackId) }
-                                        creating = false
-                                        onResult(made.error.takeIf { it.isNotBlank() })
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        creating = false
-                                        onResult(e.message ?: "Couldn't create the playlist")
-                                    }
-                                }
-                            }
-                        ) { Text("Create") }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-/** Title/description/privacy editor for an owned playlist. */
-@Composable
-fun EditPlaylistDialog(
-    initialTitle: String,
-    onDismiss: () -> Unit,
-    onSave: (title: String, description: String, privacy: String) -> Unit
-) {
-    var title by remember { mutableStateOf(initialTitle) }
-    var description by remember { mutableStateOf("") }
-    var privacy by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit playlist") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                AppTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = "Title"
-                )
-                AppTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = "Description",
-                    singleLine = false,
-                    minLines = 2
-                )
-                Text("Privacy", style = MaterialTheme.typography.labelLarge)
-                listOf("" to "Unchanged", "public" to "Public", "private" to "Private").forEach { (value, label) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { privacy = value }.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = privacy == value, onClick = { privacy = value })
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(label)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = { onSave(title.trim(), description, privacy) }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-/** Name a new playlist (Library › New playlist). */
-@Composable
-fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New playlist") },
-        text = {
-            AppTextField(
-                value = title,
-                onValueChange = { title = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "Playlist title"
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = { onCreate(title.trim()) }) { Text("Create") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
 
 /** One labelled switch row inside a settings card. */
 @Composable
@@ -287,6 +53,7 @@ fun SettingsToggleRow(title: String, subtitle: String, checked: Boolean, onCheck
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+
 
 @Composable
 fun EqualizerSettingsSection() {
@@ -319,6 +86,14 @@ fun EqualizerSettingsSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
+            if (customBands.isNotEmpty()) {
+                Text(
+                    "${customBands.size} band${if (customBands.size == 1) "" else "s"} on this device; presets stretch to fit.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
             EQ_PRESETS.forEach { name ->
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable {
@@ -384,6 +159,7 @@ fun EqualizerSettingsSection() {
         }
     }
 }
+
 
 /** Checks the project's GitHub releases for a newer build than this one. */
 @Composable
@@ -481,6 +257,71 @@ fun UpdateCheckSection() {
     }
 }
 
+
+/** Shares the in-app diagnostic log (AppLog) as plain text via the system chooser. */
+@Composable
+fun DiagnosticsSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Diagnostics", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                "The app's own log of failures that were handled quietly (playback, lyrics extras, sync). It contains no cookies or tokens.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        status = null
+                        scope.launch {
+                            try {
+                                val logText = withContext(Dispatchers.IO) { AppLog.recent() }
+                                if (logText.isBlank()) {
+                                    status = "No diagnostics recorded yet"
+                                } else {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "ym-port diagnostics")
+                                        putExtra(Intent.EXTRA_TEXT, logText)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Share diagnostics"))
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                status = "Couldn't share diagnostics: ${e.message}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Share diagnostics")
+                }
+            }
+            if (status != null) {
+                Text(status!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+
 @Composable
 fun ProxySettingsSection() {
     val scope = rememberCoroutineScope()
@@ -552,6 +393,42 @@ fun ProxySettingsSection() {
                         }
                     }
                 ) { Text("Save proxy") }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(
+                    enabled = loaded,
+                    onClick = {
+                        if (mode != "custom") {
+                            status = "Switch to Custom and enter an address to test it"
+                            return@OutlinedButton
+                        }
+                        status = "Testing…"
+                        scope.launch {
+                            try {
+                                val endpoint = withContext(Dispatchers.IO) { proxyEndpointOrNull(url) }
+                                if (endpoint == null) {
+                                    status = "That address doesn't parse (try http://host:port)"
+                                    return@launch
+                                }
+                                val (host, port) = endpoint
+                                val started = System.currentTimeMillis()
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 5000) }
+                                    }
+                                    status = "Reached $host:$port in ${System.currentTimeMillis() - started} ms"
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    status = "Couldn't reach $host:$port — ${e.message}"
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                status = e.message ?: "Test failed"
+                            }
+                        }
+                    }
+                ) { Text("Test") }
                 if (status != null) {
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(status!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -560,6 +437,7 @@ fun ProxySettingsSection() {
         }
     }
 }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -665,6 +543,7 @@ fun ContentLanguageSection() {
     }
 }
 
+
 @Composable
 fun SwitchChannelSection(onAccountChange: (String) -> Unit) {
     val scope = rememberCoroutineScope()
@@ -759,6 +638,7 @@ fun SwitchChannelSection(onAccountChange: (String) -> Unit) {
         }
     }
 }
+
 
 @Composable
 fun ListenBrainzSection() {
@@ -867,110 +747,381 @@ fun ListenBrainzSection() {
     }
 }
 
-/** The desktop's "Suggested songs" for an own playlist: tap to add. */
+/** Settings › Downloads: format, embedded lyrics, folders, kept-playlist cleanup. */
 @Composable
-fun PlaylistSuggestionsDialog(playlistId: String, onDismiss: () -> Unit) {
+fun DownloadsSettingsSection() {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var format by remember { mutableStateOf(prefs.getString("download_format", "aac") ?: "aac") }
+    var lyrics by remember { mutableStateOf(prefs.getString("download_lyrics", "synced") ?: "synced") }
+    var perList by remember { mutableStateOf(prefs.getBoolean("download_folder_per_list", false)) }
+    var perArtist by remember { mutableStateOf(prefs.getBoolean("download_folder_per_artist", false)) }
+    var cleanup by remember { mutableStateOf(prefs.getBoolean("kept_cleanup", false)) }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("File format", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            listOf(
+                "aac" to "AAC (.m4a) — plays everywhere, YouTube's own audio",
+                "opus" to "Opus (.opus) — best quality for most songs",
+                "mp3" to "MP3 — converted, plays everywhere, a step down in quality"
+            ).forEach { (value, label) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        format = value
+                        prefs.edit().putString("download_format", value).apply()
+                    }.padding(vertical = 2.dp)
+                ) {
+                    RadioButton(selected = format == value, onClick = {
+                        format = value
+                        prefs.edit().putString("download_format", value).apply()
+                    })
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("Lyrics in the file", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            listOf(
+                "synced" to "Timed (LRC) where available, plain otherwise",
+                "plain" to "Plain words only",
+                "off" to "No lyrics in the file"
+            ).forEach { (value, label) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        lyrics = value
+                        prefs.edit().putString("download_lyrics", value).apply()
+                    }.padding(vertical = 2.dp)
+                ) {
+                    RadioButton(selected = lyrics == value, onClick = {
+                        lyrics = value
+                        prefs.edit().putString("download_lyrics", value).apply()
+                    })
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            SettingsToggleRow(
+                "Folder per album/playlist",
+                "Downloads from a list go in their own folder",
+                perList
+            ) { on ->
+                perList = on
+                prefs.edit().putBoolean("download_folder_per_list", on).apply()
+            }
+            SettingsToggleRow(
+                "Folder per artist",
+                "An album's folder goes under its artist's folder",
+                perArtist
+            ) { on ->
+                perArtist = on
+                prefs.edit().putBoolean("download_folder_per_artist", on).apply()
+            }
+            SettingsToggleRow(
+                "Delete songs removed from kept playlists",
+                "Songs a kept-downloaded playlist no longer lists are deleted from disk",
+                cleanup
+            ) { on ->
+                cleanup = on
+                prefs.edit().putBoolean("kept_cleanup", on).apply()
+                Downloads.applyCleanupSetting(context)
+            }
+        }
+    }
+}
+
+/** Host and port of a proxy address for the Test button, or null if it doesn't parse. */
+internal fun proxyEndpointOrNull(raw: String): Pair<String, Int>? {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return null
+    val uri = try {
+        java.net.URI(trimmed) ?: java.net.URI("http://$trimmed")
+    } catch (e: Exception) {
+        return null
+    }
+    val host = uri.host ?: try {
+        java.net.URI("http://$trimmed").host
+    } catch (e: Exception) {
+        null
+    } ?: return null
+    val port = if (uri.port > 0) uri.port else when (uri.scheme?.lowercase()) {
+        "https" -> 443
+        "socks5", "socks" -> 1080
+        else -> 80
+    }
+    return host to port
+}
+
+// -- Settings export/import ---------------------------------------------------
+// The file holds preferences only: never account/session material (the
+// sign-in cookie lives in the core vault, outside these prefs), and excluded
+// on both sides even if a hand-edited file tries to smuggle them in.
+
+private val excludedSettingKeys = setOf("pickup_queue", "pickup_index", "pickup_position_ms")
+private val floatSettingKeys = setOf("speed", "transpose")
+
+private fun isSensitiveSettingKey(key: String): Boolean {
+    val k = key.lowercase()
+    return k in excludedSettingKeys || "token" in k || "password" in k || "secret" in k || "cookie" in k
+}
+
+internal fun settingsExportJson(values: Map<String, Any?>): String {
+    val settings = org.json.JSONObject()
+    for ((key, value) in values) {
+        if (isSensitiveSettingKey(key)) continue
+        when (value) {
+            is Boolean -> settings.put(key, value)
+            is Int -> settings.put(key, value)
+            is Long -> settings.put(key, value)
+            is Float -> settings.put(key, value.toDouble())
+            is String -> settings.put(key, value)
+            else -> Unit // string sets and anything exotic are not exported
+        }
+    }
+    return org.json.JSONObject()
+        .put("app", "ym-port settings")
+        .put("version", 1)
+        .put("settings", settings)
+        .toString(2)
+}
+
+/** Applies an imported settings file; returns how many values were applied. */
+internal fun applySettingsImport(context: Context, text: String): Int {
+    val root = org.json.JSONObject(text)
+    if (root.optString("app") != "ym-port settings") {
+        throw IllegalArgumentException("Not a ym-port settings file")
+    }
+    if (root.optInt("version", 0) > 1) {
+        throw IllegalArgumentException("That file was made by a newer version of the app")
+    }
+    val settings = root.optJSONObject("settings")
+        ?: throw IllegalArgumentException("That file has no settings in it")
+    val edit = context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+    var applied = 0
+    for (key in settings.keys()) {
+        if (isSensitiveSettingKey(key)) continue
+        val value = settings.opt(key)
+        when (value) {
+            is Boolean -> { edit.putBoolean(key, value); applied++ }
+            is Int -> { edit.putInt(key, value); applied++ }
+            is Long -> { edit.putLong(key, value); applied++ }
+            is Double, is Float -> {
+                if (key in floatSettingKeys) edit.putFloat(key, value.toFloat())
+                else if (value.toDouble() in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble()) edit.putInt(key, value.toInt())
+                else edit.putLong(key, value.toLong())
+                applied++
+            }
+            is String -> { edit.putString(key, value); applied++ }
+            else -> Unit
+        }
+    }
+    if (applied == 0) throw IllegalArgumentException("That file has no settings in it")
+    edit.apply()
+    return applied
+}
+
+/** Settings › About › Export / import the app's preferences as a JSON file. */
+@Composable
+fun SettingsFileSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var tracks by remember { mutableStateOf<List<TrackItem>>(emptyList()) }
-    var token by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var status by remember { mutableStateOf<String?>(null) }
 
-    fun load(refresh: Boolean) {
-        loading = true
-        scope.launch {
-            try {
-                val page = withContext(Dispatchers.IO) {
-                    fetchPlaylistSuggestions(playlistId, token, refresh)
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) {
+                        settingsExportJson(
+                            context.getSharedPreferences("settings", Context.MODE_PRIVATE).all
+                        )
+                    }
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                            ?: throw IllegalStateException("Couldn't open the file")
+                    }
+                    status = "Settings exported"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    status = "Export failed: ${e.message}"
                 }
-                val fresh = page.tracks.map { it.toItem() }
-                tracks = if (refresh) (tracks + fresh).distinctBy { it.id } else fresh
-                token = page.continuation
-                error = page.error.takeIf { it.isNotBlank() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.message ?: "Couldn't load suggestions"
             }
-            loading = false
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: throw IllegalStateException("Couldn't open the file")
+                    }
+                    if (text.length > 1_000_000) {
+                        status = "That file is too large to be a settings file"
+                        return@launch
+                    }
+                    val applied = withContext(Dispatchers.IO) { applySettingsImport(context, text) }
+                    status = "Imported $applied settings — restart the app to apply everywhere"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    status = "Import failed: ${e.message}"
+                }
+            }
         }
     }
 
-    LaunchedEffect(Unit) { load(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Suggested songs") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
-                if (loading && tracks.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (error != null && tracks.isEmpty()) {
-                    Text(error!!, color = MaterialTheme.colorScheme.error)
-                } else {
-                    if (error != null) {
-                        Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                        items(tracks) { track ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (!adding.contains(track.id)) {
-                                        adding = adding + track.id
-                                        scope.launch {
-                                            val err = withContext(Dispatchers.IO) {
-                                                addToPlaylist(playlistId, listOf(track.id), "skip")
-                                            }
-                                            adding = adding - track.id
-                                            Toast.makeText(
-                                                context,
-                                                if (err.isBlank()) "Added “${track.title}”" else err,
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                }.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AsyncThumb(track.thumbUrl, Modifier.size(44.dp))
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                if (adding.contains(track.id)) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                                } else {
-                                    Icon(Icons.Default.Add, contentDescription = "Add to playlist")
-                                }
-                            }
-                        }
-                    }
-                    if (tracks.isEmpty()) {
-                        Text("No suggestions right now.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else if (token.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            enabled = !loading,
-                            onClick = { load(true) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (loading) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text("More suggestions")
-                        }
-                    }
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Settings file", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                "Export your preferences to a file to move them to another device, or import one. Sign-in and other secrets are never included.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { exportLauncher.launch("ym-port settings.json") }) { Text("Export") }
+                OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) {
+                    Text("Import")
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
-    )
+            if (status != null) {
+                Text(status!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Settings › Hidden content: un-hide Home sections and songs. */
+@Composable
+fun HiddenContentSection() {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    remember(context) { HiddenTracks.init(context); true }
+    var hiddenSections by remember {
+        mutableStateOf(prefs.getStringSet("hidden_home_sections", emptySet())?.toSet() ?: emptySet())
+    }
+    val hiddenTrackCount = HiddenTracks.idsState.value.size
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hiddenSections.isEmpty() && hiddenTrackCount == 0) {
+                Text(
+                    "Nothing is hidden. To hide a section on Home, use the ⋮ next to its title. To hide a song, use its long-press menu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            hiddenSections.sorted().forEach { title ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        val next = hiddenSections - title
+                        hiddenSections = next
+                        prefs.edit().putStringSet("hidden_home_sections", next).apply()
+                    }) { Text("Show") }
+                }
+            }
+            if (hiddenTrackCount > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (hiddenTrackCount == 1) "1 hidden song" else "$hiddenTrackCount hidden songs",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { HiddenTracks.clearAll() }) { Text("Show all") }
+                }
+            }
+        }
+    }
+}
+
+/** Settings › About › Cache sizes and clearing (thumbnails immediately,
+ *  audio cache on next start — deleting under the live SimpleCache would
+ *  corrupt it, so it is done by the service before it opens the cache). */
+@Composable
+fun CacheSection() {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var audioBytes by remember { mutableLongStateOf(0L) }
+    var logBytes by remember { mutableLongStateOf(0L) }
+    var thumbCount by remember { mutableIntStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(refreshKey) {
+        audioBytes = withContext(Dispatchers.IO) {
+            val dir = java.io.File(context.cacheDir, "audio-cache")
+            if (dir.exists()) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+        }
+        logBytes = withContext(Dispatchers.IO) { AppLog.sizeBytes() }
+        thumbCount = ThumbCache.map.size
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Cache", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Audio cache: ${formatDownloadSize(audioBytes)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    prefs.edit().putBoolean("clear_audio_cache_on_start", true).apply()
+                    status = "Audio cache will be cleared on next app start"
+                }) { Text("Clear") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Thumbnails: $thumbCount images in memory",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    ThumbCache.map.clear()
+                    refreshKey++
+                    status = "Thumbnail cache cleared"
+                }) { Text("Clear") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Diagnostics log: ${formatDownloadSize(logBytes)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    AppLog.clear()
+                    refreshKey++
+                    status = "Diagnostics log cleared"
+                }) { Text("Clear") }
+            }
+            if (status != null) {
+                Text(status!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

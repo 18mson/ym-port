@@ -141,12 +141,12 @@ impl StreamInfo {
         let lossless = self.codec.lossless();
         let mut out: Vec<String> = self.codec.name().map(str::to_owned).into_iter().collect();
         if lossless {
-            out.extend(self.bit_depth.filter(|&b| b > 0).map(|b| crate::tr!("ui-audio-bits", bits = b)));
+            out.extend(self.bit_depth.filter(|&b| b > 0).map(|b| format!("{b}-bit")));
         } else {
-            out.extend(self.kbps.filter(|&k| k > 0).map(|k| crate::tr!("ui-audio-kbps", kbps = k)));
+            out.extend(self.kbps.filter(|&k| k > 0).map(|k| format!("{k} kbps")));
         }
         if rate || lossless {
-            out.extend(self.sample_rate.filter(|&r| r > 0).map(|r| crate::tr!("ui-audio-khz", khz = khz(r))));
+            out.extend(self.sample_rate.filter(|&r| r > 0).map(|r| format!("{} kHz", khz(r))));
         }
         out
     }
@@ -154,13 +154,13 @@ impl StreamInfo {
     /// Where it came from, in plain words.
     pub fn origin_label(&self) -> String {
         match &self.origin {
-            Origin::Stream => crate::tr!("ui-audio-origin-stream").to_owned(),
-            Origin::Premium => crate::tr!("ui-audio-origin-premium").to_owned(),
-            Origin::Downloaded { ext } => crate::tr!("ui-audio-origin-downloaded", ext = ext.as_str()),
-            Origin::Podcast => crate::tr!("ui-audio-origin-podcast").to_owned(),
-            Origin::Cached { premium: false } => crate::tr!("ui-audio-origin-cached").to_owned(),
-            Origin::Cached { premium: true } => crate::tr!("ui-audio-origin-cached-premium").to_owned(),
-            Origin::Source { name } => crate::tr!("ui-audio-origin-source", name = name.as_str()),
+            Origin::Stream => "YouTube Music stream".to_owned(),
+            Origin::Premium => "Premium stream".to_owned(),
+            Origin::Downloaded { ext } => format!("Downloaded (.{ext})"),
+            Origin::Podcast => "Podcast".to_owned(),
+            Origin::Cached { premium: false } => "YouTube Music stream, kept on disk".to_owned(),
+            Origin::Cached { premium: true } => "Premium stream, kept on disk".to_owned(),
+            Origin::Source { name } => format!("From {name}"),
         }
     }
 }
