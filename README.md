@@ -8,9 +8,9 @@ Android port of [`ytm-rs`](https://github.com/grapedjuice/ytm-rs) (YouTube Music
 
 The UI is in English. Lyrics are loaded once on the player page and reused by the full-screen lyrics view.
 
-The launcher icon is an adaptive vinyl-and-play mark on a crimson gradient, with a deepened gradient in dark mode and a monochrome layer for Android 13+ themed icons. The mini player is a translucent floating card over the page content (what is behind it shows through); it only appears while a song is queued, and swiping it away stops playback and clears the queue.
+The launcher icon is an adaptive vinyl-and-play mark on a crimson gradient, with a deepened gradient in dark mode and a monochrome layer for Android 13+ themed icons. The mini player is a floating card over the page content (one solid surface card like the rest of the app); it only appears while a song is queued, and swiping it away stops playback and clears the queue.
 
-Current release: **0.4.0**.
+Current release: **0.5.0**.
 
 ## Prerequisites
 
@@ -86,8 +86,11 @@ track), playback speed, A-B repeat, SponsorBlock, heatmap, comments,
 credits, related, synced lyrics (all sources, manual search, custom lyrics,
 reset, romanization/translation (with a remembered choice of translation
 language), and separate Romaji/Furigana toggles for
-Japanese lyrics on the full-screen lyrics page), downloads, account sign-in by cookie and
-channel switching, deep links for songs/albums/playlists/artists (incl.
+Japanese lyrics on the full-screen lyrics page), downloads (streamed with
+byte progress and mid-file cancel, auto-download of liked songs, kept
+playlists synced globally or per playlist, grouped by folder in
+Library › Downloads), account sign-in with Google in a WebView window (or
+by cookie) and channel switching, deep links for songs/albums/playlists/artists (incl.
 shared text), proxy settings (system/off/custom, applied at once), content
 language & country, Restricted Mode, hide-explicit, ListenBrainz scrobbling,
 the device equalizer (presets and per-band custom gains), light/dark/system
@@ -107,13 +110,18 @@ review, resume and pause); the desktop theme presets' palettes (30 looks,
 dark mode) and an animated cover background behind the player; gapless
 playback (one timeline for the rest of the queue); playlist suggested
 songs; full artist pages (releases, videos, playlists, similar artists);
-and Recognize Song from the microphone in the search box.
+Recognize Song from the microphone in the search box; Sing vocal
+separation (both MDX-Net models download on demand, ONNX Runtime is
+bundled in the APK and separation runs in-process in the core — the
+original keeps playing and is swapped for the rendered version at the
+same position once ready; Settings › Sing, with a vocal-level slider);
+and web sign-in windows for Google and for Spotify (the transfer's
+`sp_dc` cookie) that hand the session cookies to the core.
 
 **Not ported yet:** Last.fm scrobbling (needs API keys at build time) and
 Discord Rich Presence (desktop-only RPC); the desktop 10-band DSP
 equalizer and crossfade (ExoPlayer plays the audio here); volume
-normalization; Sing vocal separation (needs an audio pipeline ExoPlayer
-doesn't have); Chromecast/AirPlay casting; music-video playback in Now
+normalization; Chromecast/AirPlay casting; music-video playback in Now
 Playing (the resolver is stubbed on Android); posting/replying to comments
 (likes are ported); canvas videos and the themes' shader/font effects
 (their palettes are ported); the 21-language UI translation (only the

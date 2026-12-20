@@ -26,6 +26,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.ytm_core.signInWithCookie
 import uniffi.ytm_core.signOut
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.app.Activity
 
 @Composable
 fun SettingsScreen(
@@ -63,7 +66,13 @@ fun SettingsScreen(
     onAnimBgChange: (Boolean) -> Unit = {},
     themeId: String = "",
     themeOptions: List<Pair<String, String>> = emptyList(),
-    onThemeIdChange: (String) -> Unit = {}
+    onThemeIdChange: (String) -> Unit = {},
+    singOn: Boolean = false,
+    onSingOnChange: (Boolean) -> Unit = {},
+    singLevel: Int = SingSettings.DEFAULT_LEVEL,
+    onSingLevelChange: (Int) -> Unit = {},
+    singModel: String = SingSettings.DEFAULT_MODEL,
+    onSingModelChange: (String) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val settingsContext = androidx.compose.ui.platform.LocalContext.current
@@ -85,6 +94,44 @@ fun SettingsScreen(
     var cookie by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+
+    fun signInWithCookieValue(value: String) {
+        busy = true
+        status = null
+        scope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) { signInWithCookie(value) }
+                if (res.error.isBlank()) {
+                    onAccountChange(res.label)
+                    status = "Signed in as ${res.label}"
+                    cookie = ""
+                } else {
+                    status = res.error
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status = "Sign-in failed: ${e.message}"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    // "Sign in with Google": a WebView window (upstream's login window); it
+    // comes back with the session cookie header, signed in exactly like a paste.
+    val googleSignInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val harvested = res.data?.getStringExtra(GoogleSignInActivity.EXTRA_COOKIE)
+            if (!harvested.isNullOrBlank()) {
+                signInWithCookieValue(harvested)
+            } else {
+                status = "Sign-in didn't return a session; try again or paste a cookie below."
+            }
+        } else {
+            status = "Sign-in cancelled"
+        }
+    }
 
     val qualityOptions = listOf(
         "aac" to "AAC (recommended) — high quality, plays on every device",
@@ -114,6 +161,23 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     if (accountLabel.isBlank()) {
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                googleSignInLauncher.launch(
+                                    GoogleSignInActivity.intent(settingsContext, WebSignInSite.Google)
+                                )
+                            }
+                        ) {
+                            Text("Sign in with Google")
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "or paste the Cookie header from a signed-in music.youtube.com tab:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         AppTextField(
                             value = cookie,
                             onValueChange = { cookie = it },
@@ -125,28 +189,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             enabled = !busy && cookie.isNotBlank(),
-                            onClick = {
-                                busy = true
-                                status = null
-                                scope.launch {
-                                    try {
-                                        val res = withContext(Dispatchers.IO) { signInWithCookie(cookie) }
-                                        if (res.error.isBlank()) {
-                                            onAccountChange(res.label)
-                                            status = "Signed in as ${res.label}"
-                                            cookie = ""
-                                        } else {
-                                            status = res.error
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        status = "Sign-in failed: ${e.message}"
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            }
+                            onClick = { signInWithCookieValue(cookie) }
                         ) {
                             if (busy) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp))
@@ -465,6 +508,21 @@ fun SettingsScreen(
         }
         item {
             DownloadsSettingsSection()
+        }
+
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+        item {
+            Text("Sing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        item {
+            SingSettingsSection(
+                singOn = singOn,
+                onSingOnChange = onSingOnChange,
+                singLevel = singLevel,
+                onSingLevelChange = onSingLevelChange,
+                singModel = singModel,
+                onSingModelChange = onSingModelChange
+            )
         }
 
         item { Spacer(modifier = Modifier.height(4.dp)) }

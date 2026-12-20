@@ -91,6 +91,12 @@ fun CollectionScreen(
         mutableStateOf(kind == "playlist" && Downloads.keptPlaylists(context).contains(id))
     }
     var keptSynced by remember(id) { mutableStateOf(false) }
+    // Liked Songs rides the download-liked setting instead of the per-list
+    // toggle: while it's on, this list syncs like a kept playlist ("LM" upstream).
+    val isLikedCollection = id == Downloads.LIKED_VIDEOS_ID
+    fun effectiveKeptNow(): Boolean =
+        keptPlaylist || (isLikedCollection && Downloads.likedDownloadsEnabled(context))
+    fun keptListId(): String = if (isLikedCollection) Downloads.LIKED_MUSIC_ID else id
     // Playlist drag reorder (long-press the ≡ handle; commits once on
     // release via moveInPlaylist). Only with no find text, so visible
     // ordinals map 1:1 to track indexes; ↑/↓ buttons remain as fallback.
@@ -135,26 +141,41 @@ fun CollectionScreen(
     }
 
     fun startDownloadAll(snapshot: List<TrackItem>) {
+        // Settings › Downloads › Keep downloaded playlists synced: downloading
+        // a playlist turns its Keep downloaded on (upstream's global switch).
+        if (kind == "playlist" && !isLikedCollection && !keptPlaylist &&
+            context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                .getBoolean("keep_downloaded_playlists", false)
+        ) {
+            keptPlaylist = true
+            Downloads.setKeptPlaylist(context, id, true)
+        }
+        val keptNow = effectiveKeptNow()
         downloadingAll = true
         actionError = null
         scope.launch {
             var done = 0
             var firstError: String? = null
+            var cancelled = false
             for (t in snapshot) {
                 if (t.localUri == null && !Downloads.isDownloaded(context, t.id)) {
                     val err = Downloads.download(
                         context, t,
                         listId = id, listTitle = title, listAlbum = kind == "album",
-                        keptPlaylistId = if (keptPlaylist) id else null
+                        keptPlaylistId = if (keptNow) keptListId() else null
                     ) { }
+                    if (err == "Download cancelled") {
+                        cancelled = true
+                        break
+                    }
                     if (err != null && firstError == null) firstError = err
                 }
                 done++
                 downloadAllText = "Downloading $done/${snapshot.size}"
             }
-            if (keptPlaylist) {
+            if (keptNow && !cancelled) {
                 withContext(Dispatchers.IO) {
-                    Downloads.relist(context, mapOf(id to snapshot.map { it.id }))
+                    Downloads.relist(context, mapOf(keptListId() to snapshot.map { it.id }))
                 }
             }
             downloadingAll = false
@@ -171,7 +192,7 @@ fun CollectionScreen(
 
     // A kept playlist downloads whatever it now lists that isn't on disk yet.
     LaunchedEffect(tracks) {
-        if (keptPlaylist && !keptSynced && tracks.isNotEmpty()) {
+        if (effectiveKeptNow() && !keptSynced && tracks.isNotEmpty()) {
             keptSynced = true
             startDownloadAll(tracks)
         }
@@ -274,7 +295,7 @@ fun CollectionScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (kind == "playlist" && tracks.isNotEmpty()) {
+            if (kind == "playlist" && tracks.isNotEmpty() && !isLikedCollection) {
                 TextButton(
                     enabled = !downloadingAll,
                     onClick = {
@@ -636,7 +657,13 @@ fun CollectionScreen(
             Text(actionError!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
         }
         if (downloadAllText != null) {
-            Text(downloadAllText!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(downloadAllText!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { Downloads.cancelActive() }) { Text("Cancel") }
+            }
         }
         when {
             loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

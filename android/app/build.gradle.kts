@@ -24,8 +24,22 @@ android {
         applicationId = "com.ymport"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
+        // libytm_core.so is only built for arm64-v8a; keep the APK to that ABI
+        // (also keeps the bundled ONNX Runtime to its arm64 library).
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    // Extract .so files at install, so Sing's Rust core can dlopen the bundled
+    // ONNX Runtime by path in the app's native library dir (with modern packaging
+    // the libraries stay in the APK and only System.loadLibrary can reach them).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     signingConfigs {
@@ -81,5 +95,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.5.0")
     implementation("androidx.media3:media3-session:1.5.0")
     implementation("net.java.dev.jna:jna:5.15.0@aar")
+    // Bundled ONNX Runtime for Sing (the Rust core load-dylibs it in-process);
+    // the separation model itself is downloaded on demand like upstream.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
     testImplementation("junit:junit:4.13.2")
 }

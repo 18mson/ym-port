@@ -110,6 +110,7 @@ fun PlayerScreen(
     onSetTranspose: (Float) -> Unit = {},
     smartShuffle: Boolean = false,
     onToggleSmartShuffle: () -> Unit = {},
+    singStatus: String? = null,
     sleepMinutes: Int = 0,
     onSetSleep: (Int) -> Unit = {},
     onRemoveFromQueue: (Int) -> Unit = {},
@@ -335,7 +336,8 @@ fun PlayerScreen(
             scope.launch {
                 val err = Downloads.download(context, track) { downloadProgress = it }
                 downloadProgress = null
-                if (err == null) downloaded = true else downloadError = err
+                if (err == null) downloaded = true
+                else if (err != "Download cancelled") downloadError = err
             }
         }
     }
@@ -744,6 +746,12 @@ fun PlayerScreen(
                                     rating = if (target) "like" else "none"
                                     RatingsCache.put(track.id, rating)
                                     actionError = null
+                                    // Download liked songs: fetch on like, (cleanup) delete on unlike.
+                                    if (target) {
+                                        scope.launch { try { Downloads.onSongLiked(context, track) } catch (e: Exception) { AppLog.swallowed("downloads-liked-on-like", e) } }
+                                    } else {
+                                        withContext(Dispatchers.IO) { Downloads.onSongUnliked(context, track.id) }
+                                    }
                                 }
                                 else actionError = err
                             }
@@ -763,6 +771,10 @@ fun PlayerScreen(
         if (playbackError != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(playbackError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (singStatus != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(singStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         heatmapData?.let { hm ->
             val heatPrimary = MaterialTheme.colorScheme.primary
@@ -865,11 +877,22 @@ fun PlayerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = onDownloadClick,
-                enabled = track.localUri == null && !downloaded && downloadProgress == null
+                onClick = {
+                    // While a download runs, the button cancels it (the core
+                    // checks between chunks and discards the partial song).
+                    if (downloadProgress != null) Downloads.cancelActive() else onDownloadClick()
+                },
+                enabled = track.localUri == null && !downloaded
             ) {
                 if (downloadProgress != null) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Cancel download",
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 } else {
                     Icon(
                         if (downloaded) Icons.Default.DownloadDone else Icons.Default.Download,

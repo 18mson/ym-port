@@ -937,6 +937,30 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -976,10 +1000,14 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_delete_upload(`entity`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_download_cancel(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_ytm_core_fn_func_download_clear_kept(`videoIds`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_ytm_core_fn_func_download_is_indexed(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_ytm_core_fn_func_download_progress(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_download_relist(`keptIds`: RustBuffer.ByValue,`listsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_download_set_cleanup(`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1122,6 +1150,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_set_dislike(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_set_home_videos(`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_ytm_core_fn_func_set_like(`videoId`: RustBuffer.ByValue,`like`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_set_playlist_cover(`id`: RustBuffer.ByValue,`jpeg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1140,6 +1170,24 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_sign_out(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_sing_cancel_download(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_sing_download_model(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_sing_get_status(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_sing_init(`libDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_ytm_core_fn_func_sing_models(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_sing_remove_download(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_sing_separate_segment(`rate`: Long,`left`: RustBuffer.ByValue,`right`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_sing_set_model(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    fun uniffi_ytm_core_fn_func_sing_unload(uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_ytm_core_fn_func_song_in_library(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     fun uniffi_ytm_core_fn_func_song_rating(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1314,9 +1362,13 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_delete_upload(
     ): Short
+    fun uniffi_ytm_core_checksum_func_download_cancel(
+    ): Short
     fun uniffi_ytm_core_checksum_func_download_clear_kept(
     ): Short
     fun uniffi_ytm_core_checksum_func_download_is_indexed(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_download_progress(
     ): Short
     fun uniffi_ytm_core_checksum_func_download_relist(
     ): Short
@@ -1460,6 +1512,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_set_dislike(
     ): Short
+    fun uniffi_ytm_core_checksum_func_set_home_videos(
+    ): Short
     fun uniffi_ytm_core_checksum_func_set_like(
     ): Short
     fun uniffi_ytm_core_checksum_func_set_playlist_cover(
@@ -1477,6 +1531,24 @@ internal interface UniffiLib : Library {
     fun uniffi_ytm_core_checksum_func_sign_in_with_cookie(
     ): Short
     fun uniffi_ytm_core_checksum_func_sign_out(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_cancel_download(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_download_model(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_get_status(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_init(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_models(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_remove_download(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_separate_segment(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_set_model(
+    ): Short
+    fun uniffi_ytm_core_checksum_func_sing_unload(
     ): Short
     fun uniffi_ytm_core_checksum_func_song_in_library(
     ): Short
@@ -1569,10 +1641,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_delete_upload() != 14851.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_download_cancel() != 9581.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_download_clear_kept() != 10702.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_download_is_indexed() != 6990.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_download_progress() != 7636.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_download_relist() != 48788.toShort()) {
@@ -1788,6 +1866,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_set_dislike() != 49544.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ytm_core_checksum_func_set_home_videos() != 62996.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ytm_core_checksum_func_set_like() != 4555.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1813,6 +1894,33 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_sign_out() != 3762.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_cancel_download() != 29150.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_download_model() != 59515.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_get_status() != 36676.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_init() != 27593.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_models() != 13812.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_remove_download() != 13808.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_separate_segment() != 58589.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_set_model() != 34319.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_sing_unload() != 63985.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_song_in_library() != 29055.toShort()) {
@@ -2608,6 +2716,47 @@ public object FfiConverterTypeCoreCredits: FfiConverterRustBuffer<CoreCredits> {
     override fun write(value: CoreCredits, buf: ByteBuffer) {
             FfiConverterSequenceTypeCoreCredit.write(value.`items`, buf)
             FfiConverterString.write(value.`error`, buf)
+    }
+}
+
+
+
+/**
+ * Progress of the one download in flight ([download_track] fetches one file at a
+ * time): bytes fetched of the current file so far, and whether one is running.
+ * Polled by the UI while the blocking download call runs on another thread.
+ */
+data class CoreDownloadProgress (
+    var `done`: kotlin.Long, 
+    var `total`: kotlin.Long, 
+    var `active`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreDownloadProgress: FfiConverterRustBuffer<CoreDownloadProgress> {
+    override fun read(buf: ByteBuffer): CoreDownloadProgress {
+        return CoreDownloadProgress(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreDownloadProgress) = (
+            FfiConverterLong.allocationSize(value.`done`) +
+            FfiConverterLong.allocationSize(value.`total`) +
+            FfiConverterBoolean.allocationSize(value.`active`)
+    )
+
+    override fun write(value: CoreDownloadProgress, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`done`, buf)
+            FfiConverterLong.write(value.`total`, buf)
+            FfiConverterBoolean.write(value.`active`, buf)
     }
 }
 
@@ -3421,6 +3570,157 @@ public object FfiConverterTypeCoreShelf: FfiConverterRustBuffer<CoreShelf> {
 
 
 
+/**
+ * One Sing separation model the listener can download (see [sing_models]).
+ */
+data class CoreSingModel (
+    var `id`: kotlin.String, 
+    var `name`: kotlin.String, 
+    var `description`: kotlin.String, 
+    var `size`: kotlin.Long
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSingModel: FfiConverterRustBuffer<CoreSingModel> {
+    override fun read(buf: ByteBuffer): CoreSingModel {
+        return CoreSingModel(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSingModel) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`description`) +
+            FfiConverterLong.allocationSize(value.`size`)
+    )
+
+    override fun write(value: CoreSingModel, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`description`, buf)
+            FfiConverterLong.write(value.`size`, buf)
+    }
+}
+
+
+
+/**
+ * One separated segment: the vocal's left/right samples at the model's rate
+ * conversion (the input rate), or the error that stopped it.
+ */
+data class CoreSingSegment (
+    var `ok`: kotlin.Boolean, 
+    var `error`: kotlin.String, 
+    var `left`: List<kotlin.Float>, 
+    var `right`: List<kotlin.Float>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSingSegment: FfiConverterRustBuffer<CoreSingSegment> {
+    override fun read(buf: ByteBuffer): CoreSingSegment {
+        return CoreSingSegment(
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSingSegment) = (
+            FfiConverterBoolean.allocationSize(value.`ok`) +
+            FfiConverterString.allocationSize(value.`error`) +
+            FfiConverterSequenceFloat.allocationSize(value.`left`) +
+            FfiConverterSequenceFloat.allocationSize(value.`right`)
+    )
+
+    override fun write(value: CoreSingSegment, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`ok`, buf)
+            FfiConverterString.write(value.`error`, buf)
+            FfiConverterSequenceFloat.write(value.`left`, buf)
+            FfiConverterSequenceFloat.write(value.`right`, buf)
+    }
+}
+
+
+
+/**
+ * Sing's state for the settings card: whether the chosen model is downloaded,
+ * a download in flight, and why the last attempt failed.
+ */
+data class CoreSingStatus (
+    var `supported`: kotlin.Boolean, 
+    var `installed`: kotlin.Boolean, 
+    var `downloading`: kotlin.Boolean, 
+    var `progressDone`: kotlin.Long, 
+    var `progressTotal`: kotlin.Long, 
+    var `error`: kotlin.String, 
+    var `diskBytes`: kotlin.Long, 
+    var `modelId`: kotlin.String, 
+    var `loadedModel`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreSingStatus: FfiConverterRustBuffer<CoreSingStatus> {
+    override fun read(buf: ByteBuffer): CoreSingStatus {
+        return CoreSingStatus(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreSingStatus) = (
+            FfiConverterBoolean.allocationSize(value.`supported`) +
+            FfiConverterBoolean.allocationSize(value.`installed`) +
+            FfiConverterBoolean.allocationSize(value.`downloading`) +
+            FfiConverterLong.allocationSize(value.`progressDone`) +
+            FfiConverterLong.allocationSize(value.`progressTotal`) +
+            FfiConverterString.allocationSize(value.`error`) +
+            FfiConverterLong.allocationSize(value.`diskBytes`) +
+            FfiConverterString.allocationSize(value.`modelId`) +
+            FfiConverterString.allocationSize(value.`loadedModel`)
+    )
+
+    override fun write(value: CoreSingStatus, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`supported`, buf)
+            FfiConverterBoolean.write(value.`installed`, buf)
+            FfiConverterBoolean.write(value.`downloading`, buf)
+            FfiConverterLong.write(value.`progressDone`, buf)
+            FfiConverterLong.write(value.`progressTotal`, buf)
+            FfiConverterString.write(value.`error`, buf)
+            FfiConverterLong.write(value.`diskBytes`, buf)
+            FfiConverterString.write(value.`modelId`, buf)
+            FfiConverterString.write(value.`loadedModel`, buf)
+    }
+}
+
+
+
 data class CoreSortOption (
     var `name`: kotlin.String, 
     var `on`: kotlin.Boolean, 
@@ -4117,6 +4417,34 @@ public object FfiConverterSequenceTypeCoreShelf: FfiConverterRustBuffer<List<Cor
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCoreSingModel: FfiConverterRustBuffer<List<CoreSingModel>> {
+    override fun read(buf: ByteBuffer): List<CoreSingModel> {
+        val len = buf.getInt()
+        return List<CoreSingModel>(len) {
+            FfiConverterTypeCoreSingModel.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CoreSingModel>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCoreSingModel.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CoreSingModel>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCoreSingModel.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCoreSortOption: FfiConverterRustBuffer<List<CoreSortOption>> {
     override fun read(buf: ByteBuffer): List<CoreSortOption> {
         val len = buf.getInt()
@@ -4336,6 +4664,18 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * Ask the download in flight to stop (checked between chunks; the partial song is
+         * discarded, nothing is saved). No-op when nothing is downloading.
+         */ fun `downloadCancel`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_cancel(
+        _status)
+}
+    
+    
+
+        /**
          * These songs are the listener's own downloads now: no kept playlist may
          * clean them up.
          */ fun `downloadClearKept`(`videoIds`: List<kotlin.String>)
@@ -4354,6 +4694,18 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_is_indexed(
         FfiConverterString.lower(`videoId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The download in flight's progress (see [CoreDownloadProgress]).
+         */ fun `downloadProgress`(): CoreDownloadProgress {
+            return FfiConverterTypeCoreDownloadProgress.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_download_progress(
+        _status)
 }
     )
     }
@@ -5239,6 +5591,17 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     
 
         /**
+         * Whether music-video sections are included in the Home feed.
+         */ fun `setHomeVideos`(`on`: kotlin.Boolean)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_set_home_videos(
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    
+    
+
+        /**
          * Like (`like=true`) or un-like (`like=false`) a song for the account.
          * Returns "" on success, the failure reason otherwise.
          */ fun `setLike`(`videoId`: kotlin.String, `like`: kotlin.Boolean): kotlin.String {
@@ -5343,6 +5706,118 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
 }
     )
     }
+    
+
+        /**
+         * Stop a Sing model download in flight.
+         */ fun `singCancelDownload`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_cancel_download(
+        _status)
+}
+    
+    
+
+        /**
+         * Download (or repair) the chosen model's files. Blocking until done, cancelled
+         * ([sing_cancel_download]) or failed — call off the main thread and poll
+         * [sing_get_status] for progress. Returns the resulting status.
+         */ fun `singDownloadModel`(): CoreSingStatus {
+            return FfiConverterTypeCoreSingStatus.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_download_model(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Sing's state now (see [CoreSingStatus]).
+         */ fun `singGetStatus`(): CoreSingStatus {
+            return FfiConverterTypeCoreSingStatus.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_get_status(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Point Android Sing at its bundled ONNX Runtime: the app's native library
+         * directory, or "" to load by soname (the loader searches the app's library
+         * path). The app calls this once at start, after loading the library itself.
+         */ fun `singInit`(`libDir`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_init(
+        FfiConverterString.lower(`libDir`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The Sing models on offer, in the settings picker's order.
+         */ fun `singModels`(): List<CoreSingModel> {
+            return FfiConverterSequenceTypeCoreSingModel.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_models(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Delete everything Sing downloaded (and unload its session).
+         */ fun `singRemoveDownload`(): CoreSingStatus {
+            return FfiConverterTypeCoreSingStatus.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_remove_download(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Separate one segment of a song (Android in-process engine; see
+         * `sing::android`). Blocking and CPU-heavy: call from the preparation thread,
+         * never the audio/main thread.
+         */ fun `singSeparateSegment`(`rate`: kotlin.Long, `left`: List<kotlin.Float>, `right`: List<kotlin.Float>): CoreSingSegment {
+            return FfiConverterTypeCoreSingSegment.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_separate_segment(
+        FfiConverterLong.lower(`rate`),FfiConverterSequenceFloat.lower(`left`),FfiConverterSequenceFloat.lower(`right`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Choose the Sing model by id (an unknown one is ignored). A loaded session for
+         * another model is dropped, so the next segment reloads.
+         */ fun `singSetModel`(`id`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_set_model(
+        FfiConverterString.lower(`id`),_status)
+}
+    
+    
+
+        /**
+         * Drop Sing's loaded ONNX session, returning its memory.
+         */ fun `singUnload`()
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_sing_unload(
+        _status)
+}
+    
     
 
         /**

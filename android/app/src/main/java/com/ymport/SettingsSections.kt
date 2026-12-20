@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.ytm_core.accountStatus
@@ -38,6 +39,7 @@ import uniffi.ytm_core.proxySetting
 import uniffi.ytm_core.setContentLocale
 import uniffi.ytm_core.setProxy
 import uniffi.ytm_core.switchChannel
+import kotlin.math.roundToInt
 
 /** One labelled switch row inside a settings card. */
 @Composable
@@ -757,6 +759,8 @@ fun DownloadsSettingsSection() {
     var perList by remember { mutableStateOf(prefs.getBoolean("download_folder_per_list", false)) }
     var perArtist by remember { mutableStateOf(prefs.getBoolean("download_folder_per_artist", false)) }
     var cleanup by remember { mutableStateOf(prefs.getBoolean("kept_cleanup", false)) }
+    var downloadLiked by remember { mutableStateOf(prefs.getBoolean("download_liked", false)) }
+    var keepDownloadedPlaylists by remember { mutableStateOf(prefs.getBoolean("keep_downloaded_playlists", false)) }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -831,6 +835,219 @@ fun DownloadsSettingsSection() {
                 cleanup = on
                 prefs.edit().putBoolean("kept_cleanup", on).apply()
                 Downloads.applyCleanupSetting(context)
+            }
+            SettingsToggleRow(
+                "Download liked songs",
+                "Songs you like are downloaded right away, and at every start (signed in only)",
+                downloadLiked
+            ) { on ->
+                downloadLiked = on
+                prefs.edit().putBoolean("download_liked", on).apply()
+                if (on) {
+                    // Sync now (the startup run only fires on sign-in).
+                    kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            Downloads.syncLikedDownloads(context)
+                        } catch (e: Exception) {
+                            AppLog.swallowed("downloads-liked-toggle", e)
+                        }
+                    }
+                }
+            }
+            SettingsToggleRow(
+                "Keep downloaded playlists synced",
+                "Downloading a playlist also turns on Keep downloaded for it",
+                keepDownloadedPlaylists
+            ) { on ->
+                keepDownloadedPlaylists = on
+                prefs.edit().putBoolean("keep_downloaded_playlists", on).apply()
+            }
+        }
+    }
+}
+
+/**
+ * Settings › Sing: turn the lead vocal down while a song plays, separated on
+ * this device by an MDX-Net model (downloaded on demand, like upstream).
+ * Before the download: what it takes and the button; after: on/off, how much
+ * of the vocal is kept, and which model.
+ */
+@Composable
+fun SingSettingsSection(
+    singOn: Boolean,
+    onSingOnChange: (Boolean) -> Unit,
+    singLevel: Int,
+    onSingLevelChange: (Int) -> Unit,
+    singModel: String,
+    onSingModelChange: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<uniffi.ytm_core.CoreSingStatus?>(null) }
+    var models by remember { mutableStateOf<List<uniffi.ytm_core.CoreSingModel>>(emptyList()) }
+    var wantOn by remember { mutableStateOf(false) }
+    var levelDraft by remember(singLevel) { mutableFloatStateOf(singLevel.toFloat()) }
+
+    suspend fun refreshStatus() {
+        status = withContext(Dispatchers.IO) { SingEngine.status() }
+    }
+
+    LaunchedEffect(Unit) {
+        SingEngine.setModel(singModel)
+        refreshStatus()
+        models = withContext(Dispatchers.IO) { SingEngine.models() }
+    }
+    // Poll progress while the model downloads.
+    LaunchedEffect(status?.downloading) {
+        while (status?.downloading == true) {
+            delay(500)
+            refreshStatus()
+        }
+    }
+
+    val st = status
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                st == null -> Text("Checking Sing…", style = MaterialTheme.typography.bodyMedium)
+                !st.supported -> Text(
+                    "Sing isn't available on this device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                !st.installed -> {
+                    Text(
+                        "Turn the vocal down as a song plays, separated on this device. Nothing of it runs while it's off. The original keeps playing until the separated version is ready.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    // Model picker (upstream order: all vocals first).
+                    val ordered = models.sortedByDescending { it.id == "kim_vocal_2" }
+                    ordered.forEach { m ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !st.downloading) {
+                                onSingModelChange(m.id)
+                                scope.launch(Dispatchers.IO) { SingEngine.setModel(m.id) }
+                            }.padding(vertical = 2.dp)
+                        ) {
+                            RadioButton(
+                                selected = singModel == m.id,
+                                enabled = !st.downloading,
+                                onClick = {
+                                    onSingModelChange(m.id)
+                                    scope.launch(Dispatchers.IO) { SingEngine.setModel(m.id) }
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text("${m.name} (${formatDownloadSize(m.size)})", style = MaterialTheme.typography.bodyMedium)
+                                Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (st.downloading) {
+                        val total = st.progressTotal
+                        val frac = if (total > 0) (st.progressDone.toFloat() / total).coerceIn(0f, 1f) else 0f
+                        LinearProgressIndicator(
+                            progress = { frac },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Downloading ${formatDownloadSize(st.progressDone)} of ${formatDownloadSize(total)}…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(onClick = { SingEngine.cancelDownload() }) { Text("Cancel") }
+                    } else {
+                        OutlinedButton(onClick = {
+                            wantOn = true
+                            scope.launch {
+                                withContext(Dispatchers.IO) { SingEngine.downloadModel() }
+                                refreshStatus()
+                                if (status?.installed == true && wantOn) {
+                                    wantOn = false
+                                    onSingOnChange(true)
+                                }
+                            }
+                        }) { Text("Download Sing") }
+                    }
+                    if (st.error.isNotBlank()) {
+                        Text("Sing's download failed: ${st.error}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                else -> {
+                    SettingsToggleRow(
+                        "Sing",
+                        "Turn the vocal down while songs play (separated on this device)",
+                        singOn,
+                        onSingOnChange
+                    )
+                    if (singOn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Vocal kept", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text("${levelDraft.roundToInt()}%", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Slider(
+                            value = levelDraft,
+                            onValueChange = { levelDraft = it },
+                            onValueChangeFinished = {
+                                onSingLevelChange((levelDraft / 5).roundToInt() * 5)
+                            },
+                            valueRange = 0f..100f,
+                            steps = 19,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                enabled = singLevel != SingSettings.DEFAULT_LEVEL,
+                                onClick = { onSingLevelChange(SingSettings.DEFAULT_LEVEL) }
+                            ) { Text("Reset level") }
+                        }
+                        Text("Which vocals Sing takes out", style = MaterialTheme.typography.bodyMedium)
+                        val ordered = models.sortedByDescending { it.id == "kim_vocal_2" }
+                        ordered.forEach { m ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    onSingModelChange(m.id)
+                                    scope.launch(Dispatchers.IO) { SingEngine.setModel(m.id) }
+                                }.padding(vertical = 2.dp)
+                            ) {
+                                RadioButton(
+                                    selected = singModel == m.id,
+                                    onClick = {
+                                        onSingModelChange(m.id)
+                                        scope.launch(Dispatchers.IO) { SingEngine.setModel(m.id) }
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(m.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Text(
+                            "Sing's download on this device: ${formatDownloadSize(st.diskBytes)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(onClick = {
+                            onSingOnChange(false)
+                            scope.launch {
+                                withContext(Dispatchers.IO) { SingEngine.removeDownload() }
+                                refreshStatus()
+                            }
+                        }) { Text("Remove Sing's download") }
+                    }
+                }
             }
         }
     }

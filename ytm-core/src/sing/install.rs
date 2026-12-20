@@ -82,7 +82,14 @@ pub const RUNTIME: Option<Runtime> = Some(Runtime {
     dir: "onnxruntime-1.24.4",
     assets: &[Asset { file: "libonnxruntime.dylib", url: ORT_CPU, entry: Some("runtimes/osx-arm64/native/libonnxruntime.dylib"), size: 35_451_632, download: 9_742_969, sha256: "0db33e160224e480c17932799d1dfaea59853b8e722b57bf61932c87e03586f0" }],
 });
-#[cfg(not(any(all(windows, any(target_arch = "x86_64", target_arch = "aarch64")), all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), all(target_os = "macos", target_arch = "aarch64"))))]
+// Android's ONNX Runtime is bundled with the app (the Gradle `onnxruntime-android`
+// dependency puts `libonnxruntime.so` in the APK's native library dir): a library
+// downloaded into the app's files folder can't be dlopen'd there (the Android linker
+// namespace only reaches the app's own library directory). Only the model is
+// downloaded on demand, so the asset list is empty.
+#[cfg(all(target_os = "android", any(target_arch = "aarch64", target_arch = "x86_64")))]
+pub const RUNTIME: Option<Runtime> = Some(Runtime { dir: "bundled", assets: &[] });
+#[cfg(not(any(all(windows, any(target_arch = "x86_64", target_arch = "aarch64")), all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), all(target_os = "macos", target_arch = "aarch64"), all(target_os = "android", any(target_arch = "aarch64", target_arch = "x86_64")))))]
 pub const RUNTIME: Option<Runtime> = None;
 
 #[cfg(windows)]

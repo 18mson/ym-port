@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         System.loadLibrary("ytm_core")
         AppLog.init(this)
         initCore(filesDir.absolutePath, cacheDir.absolutePath)
+        SingEngine.init(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED

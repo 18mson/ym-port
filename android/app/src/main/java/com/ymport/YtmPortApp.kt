@@ -45,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.ytm_core.accountStatus
@@ -257,6 +258,123 @@ fun YtmPortApp(
     val sleepEndOfTrackState = remember { mutableStateOf(false) }
     val autoplayTriedState = remember { mutableStateOf<String?>(null) }
 
+    // Sing (karaoke vocal separation, on-device): while on, the current song
+    // is rendered in the background (see SingPrep) and swapped in at the same
+    // position once ready, upstream's "passes through until vocals are in".
+    val singOnState = remember { mutableStateOf(SingSettings.on(context)) }
+    val singLevelState = remember { mutableIntStateOf(SingSettings.level(context)) }
+    val singModelState = remember { mutableStateOf(SingSettings.model(context)) }
+    val singReadyState = remember { mutableStateOf(false) }
+    val singStatusState = remember { mutableStateOf<String?>(null) }
+    val singPrepJobState = remember { mutableStateOf<Job?>(null) }
+    val singPrepKeyState = remember { mutableStateOf("") }
+    val singAppliedKeyState = remember { mutableStateOf("") }
+
+    fun singKey(trackId: String, level: Int, model: String) = "$trackId|$level|$model"
+
+    fun cancelSingPrep() {
+        singPrepJobState.value?.cancel()
+        singPrepJobState.value = null
+        singPrepKeyState.value = ""
+        singStatusState.value = null
+    }
+
+    suspend fun singSourceUri(track: TrackItem): String? {
+        if (track.localUri != null && !localFileMissing(track.localUri)) return track.localUri
+        return try {
+            withContext(Dispatchers.IO) { startStreamProxy(track.id, qualityState.value) }
+                .takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            AppLog.swallowed("sing-source", e)
+            null
+        }
+    }
+
+    /** Swap the player over to the rendered Sing file at the current position. */
+    fun applySingFile(track: TrackItem, file: java.io.File) {
+        val controller = controllerState.value ?: return
+        if (currentTrackState.value.id != track.id) return
+        val pos = controller.currentPosition
+        val wasPlaying = controller.playWhenReady
+        val artwork = track.thumbUrl.takeIf { it.isNotBlank() }?.let {
+            try { Uri.parse(it) } catch (e: Exception) { null }
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .apply { if (track.album.isNotBlank()) setAlbumTitle(track.album) }
+            .apply { if (artwork != null) setArtworkUri(artwork) }
+            .build()
+        // One rendered file replaces the (possibly gapless) timeline; the
+        // ended-handler plays the queue's next song from here as usual.
+        gaplessActiveState.value = false
+        controller.setMediaItem(
+            MediaItem.Builder()
+                .setMediaId(track.id)
+                .setUri(Uri.fromFile(file))
+                .setMimeType("audio/wav")
+                .setMediaMetadata(metadata)
+                .build()
+        )
+        controller.prepare()
+        controller.seekTo(pos.coerceAtLeast(0L))
+        if (wasPlaying) controller.play()
+        singAppliedKeyState.value = singKey(track.id, singLevelState.value, singModelState.value)
+        Log.i(PLAYER_TAG, "sing applied to ${track.id} at ${pos}ms")
+    }
+
+    fun maybeStartSingPrep(track: TrackItem) {
+        if (!singOnState.value || singLevelState.value >= 100 || !singReadyState.value) return
+        if (jamActiveState.value || track.id.isBlank()) return
+        val key = singKey(track.id, singLevelState.value, singModelState.value)
+        if (singPrepKeyState.value == key || singAppliedKeyState.value == key) return
+        val cached = SingPrep.cached(context, track.id, singLevelState.value, singModelState.value)
+        if (cached != null) {
+            applySingFile(track, cached)
+            return
+        }
+        singPrepJobState.value?.cancel()
+        singPrepKeyState.value = key
+        singStatusState.value = "Sing: preparing…"
+        singPrepJobState.value = scope.launch {
+            try {
+                val source = singSourceUri(track)
+                if (source == null) {
+                    if (singPrepKeyState.value == key) singStatusState.value = "Sing: no audio source for this song"
+                    return@launch
+                }
+                val file = SingPrep.prepare(
+                    context, track.id, source, singLevelState.value, singModelState.value,
+                    onProgress = { p ->
+                        if (singPrepKeyState.value == key) {
+                            singStatusState.value = "Sing: preparing ${(p * 100).toInt()}%"
+                        }
+                    },
+                    isCancelled = { !isActive || singPrepKeyState.value != key }
+                )
+                if (file != null && isActive && singPrepKeyState.value == key &&
+                    singOnState.value && currentTrackState.value.id == track.id
+                ) {
+                    singStatusState.value = null
+                    applySingFile(track, file)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.swallowed("sing-prep", e)
+                if (singPrepKeyState.value == key) singStatusState.value = "Sing unavailable for this song"
+            } finally {
+                if (singPrepKeyState.value == key) {
+                    singPrepKeyState.value = ""
+                    singPrepJobState.value = null
+                }
+            }
+        }
+    }
+
+    // (The Sing effects live below playAt/restoreOriginalFromSing: local
+    // functions here can't be called before their declarations.)
+
     DisposableEffect(Unit) {
         scope.launch {
             try {
@@ -272,6 +390,22 @@ fun YtmPortApp(
 
     fun persistSetting(key: String, value: Boolean) {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean(key, value).apply()
+    }
+
+    // Download liked songs: at each start (and sign-in), fetch the liked list
+    // and download what's missing, upstream-style. One run per account label.
+    LaunchedEffect(accountLabelState.value) {
+        if (accountLabelState.value.isBlank()) return@LaunchedEffect
+        if (!Downloads.likedDownloadsEnabled(context)) return@LaunchedEffect
+        scope.launch {
+            try {
+                Downloads.syncLikedDownloads(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.swallowed("downloads-liked-startup", e)
+            }
+        }
     }
 
     /** Save the queue snapshot resume-on-open restores from (cheap; called on
@@ -372,6 +506,9 @@ fun YtmPortApp(
             if (track != null) {
                 indexState.value = index
                 currentTrackState.value = track
+                // A fresh play loads the original; any Sing render the player
+                // was holding is no longer what's playing.
+                singAppliedKeyState.value = ""
                 playedIdsState.value = playedIdsState.value + track.id
                 errorState.value = null
                 isPlayingState.value = false
@@ -395,11 +532,12 @@ fun YtmPortApp(
                         .build()
 
                     gaplessActiveState.value = false
-                    if (track.localUri != null) {
+                    if (track.localUri != null && !localFileMissing(track.localUri)) {
                         controller.setMediaItem(
                             MediaItem.Builder()
                                 .setMediaId(track.id)
                                 .setUri(Uri.parse(track.localUri))
+                                .apply { localMimeType(track.localUri)?.let { setMimeType(it) } }
                                 .setMediaMetadata(metadata)
                                 .build()
                         )
@@ -429,10 +567,11 @@ fun YtmPortApp(
                                     .apply { if (t.album.isNotBlank()) setAlbumTitle(t.album) }
                                     .apply { if (art != null) setArtworkUri(art) }
                                     .build()
-                                if (t.localUri != null) {
+                                if (t.localUri != null && !localFileMissing(t.localUri)) {
                                     built += MediaItem.Builder()
                                         .setMediaId(t.id)
                                         .setUri(Uri.parse(t.localUri))
+                                        .apply { localMimeType(t.localUri)?.let { setMimeType(it) } }
                                         .setMediaMetadata(meta)
                                         .build()
                                 } else {
@@ -509,6 +648,75 @@ fun YtmPortApp(
         }
     }
 
+    /** Put the original (stream or download) back at the current position. */
+    fun restoreOriginalFromSing() {
+        if (singAppliedKeyState.value.isBlank()) return
+        singAppliedKeyState.value = ""
+        val controller = controllerState.value ?: return
+        val index = indexState.value
+        if (index !in queueState.value.indices) return
+        val pos = controller.currentPosition
+        val wasPlaying = controller.playWhenReady
+        playAt(index, true)
+        if (pos > 1000L) {
+            scope.launch {
+                repeat(120) {
+                    delay(250)
+                    val c = controllerState.value ?: return@repeat
+                    if (c.playbackState == Player.STATE_READY) {
+                        c.seekTo(pos)
+                        if (wasPlaying) c.play()
+                        return@repeat
+                    }
+                }
+            }
+        } else if (wasPlaying) {
+            scope.launch {
+                repeat(40) {
+                    delay(250)
+                    val c = controllerState.value ?: return@repeat
+                    if (c.playbackState == Player.STATE_READY) {
+                        c.play()
+                        return@repeat
+                    }
+                }
+            }
+        }
+    }
+
+    // Sing readiness (model downloaded), rechecked when toggled/model changes.
+    LaunchedEffect(singOnState.value, singModelState.value) {
+        val st = try {
+            withContext(Dispatchers.IO) { SingEngine.status() }
+        } catch (e: Exception) {
+            AppLog.swallowed("sing-ready", e)
+            null
+        }
+        singReadyState.value = st?.installed == true
+        if (singReadyState.value) {
+            withContext(Dispatchers.IO) { SingEngine.setModel(singModelState.value) }
+        }
+    }
+
+    // Start (or restart) preparation for the current song whenever the inputs
+    // change; cancel + restore the original when Sing no longer applies.
+    LaunchedEffect(
+        currentTrackState.value.id, singOnState.value, singLevelState.value,
+        singModelState.value, singReadyState.value, jamActiveState.value
+    ) {
+        if (jamActiveState.value) {
+            cancelSingPrep()
+            singAppliedKeyState.value = ""
+            return@LaunchedEffect
+        }
+        if (!singOnState.value || singLevelState.value >= 100 || !singReadyState.value) {
+            cancelSingPrep()
+            restoreOriginalFromSing()
+            return@LaunchedEffect
+        }
+        maybeStartSingPrep(currentTrackState.value)
+    }
+
     // Resume on open: once the controller exists, play the restored track
     // and seek to where it was left (once per launch).
     LaunchedEffect(controllerState.value) {
@@ -550,6 +758,11 @@ fun YtmPortApp(
                 val t = queueState.value.getOrNull(qi) ?: return
                 indexState.value = qi
                 currentTrackState.value = t
+                if (singAppliedKeyState.value.isNotBlank() &&
+                    !singAppliedKeyState.value.startsWith("${t.id}|")
+                ) {
+                    singAppliedKeyState.value = ""
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -617,9 +830,14 @@ fun YtmPortApp(
                 errorState.value =
                     "Playback error ${error.errorCodeName}: ${error.message}$causeText$responseText$proxyText"
                 // One automatic retry via the file path (HLS is the primary
-                // path on Android; see playAt call sites).
+                // path on Android; see playAt call sites). A local file that
+                // vanished (deleted download, cleared cache) retries too:
+                // playAt then falls back to streaming the song.
                 val track = currentTrackState.value
-                if (retriedIdState.value != track.id && track.localUri == null && indexState.value >= 0) {
+                if (retriedIdState.value != track.id &&
+                    (track.localUri == null || localFileMissing(track.localUri)) &&
+                    indexState.value >= 0
+                ) {
                     retriedIdState.value = track.id
                     Log.i(PLAYER_TAG, "retrying ${track.id} via file stream")
                     playAt(indexState.value, false)
@@ -1042,6 +1260,7 @@ fun YtmPortApp(
                             .edit().putFloat("transpose", semis).apply()
                     },
                     smartShuffle = smartShuffleState.value,
+                    singStatus = singStatusState.value,
                     animBg = animBgState.value,
                     onToggleSmartShuffle = {
                         val on = !smartShuffleState.value
@@ -1203,7 +1422,24 @@ fun YtmPortApp(
                         onAnimBgChange = { on -> animBgState.value = on; persistSetting("anim_bg", on) },
                         themeId = themeId,
                         themeOptions = themeOptions,
-                        onThemeIdChange = onThemeIdChange
+                        onThemeIdChange = onThemeIdChange,
+                        singOn = singOnState.value,
+                        onSingOnChange = { on ->
+                            singOnState.value = on
+                            SingSettings.save(context, on, singLevelState.value, singModelState.value)
+                            if (!on) cancelSingPrep()
+                        },
+                        singLevel = singLevelState.value,
+                        onSingLevelChange = { level ->
+                            singLevelState.value = level
+                            SingSettings.save(context, singOnState.value, level, singModelState.value)
+                        },
+                        singModel = singModelState.value,
+                        onSingModelChange = { model ->
+                            singModelState.value = model
+                            SingSettings.save(context, singOnState.value, singLevelState.value, model)
+                            scope.launch(Dispatchers.IO) { SingEngine.setModel(model) }
+                        }
                     )
                 }
               }
@@ -1261,13 +1497,14 @@ fun YtmPortApp(
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
-                    // Translucent surface only: the page content behind the card
-                    // shows through, rather than a blurred copy of the cover.
+                    // One solid card, like every other card in the app. It used
+                    // to be translucent over the dismiss background and the page
+                    // behind it, and the stacked layers read as a thick band of
+                    // a different shade across the middle of the card.
                     Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.32f),
+                        color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Box {

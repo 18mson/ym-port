@@ -8,6 +8,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -209,11 +210,15 @@ class PlaybackService : MediaSessionService() {
     private var audioCache: SimpleCache? = null
 
     /**
-     * The data-source stack: the loopback-proxy HTTP factory, optionally
-     * wrapped in a [SimpleCache]. Cache keys: a `?v=<video id>` query on
-     * proxy URLs (added by the UI) makes the same song cache-hit across
-     * plays even though each play registers a fresh proxy token; anything
-     * else (HLS segments, local files never reach here) keys by full URL.
+     * The data-source stack: a [DefaultDataSource] routing `file://` (and
+     * content/other local schemes) to the local data sources and http/https
+     * to the HTTP factory below (the loopback proxy, optionally wrapped in a
+     * [SimpleCache]). Without the routing layer, handing ExoPlayer the
+     * HTTP-only factory made every downloaded/local song fail to play: the
+     * extractor tried to open its `file://` URI through [DefaultHttpDataSource].
+     * Cache keys: a `?v=<video id>` query on proxy URLs (added by the UI)
+     * makes the same song cache-hit across plays even though each play
+     * registers a fresh proxy token; anything else keys by full URL.
      * Read from prefs at service start, like the EQ preset, so a change
      * applies on the next app start.
      */
@@ -230,9 +235,11 @@ class PlaybackService : MediaSessionService() {
             }
             prefs.edit().remove("clear_audio_cache_on_start").apply()
         }
-        if (!prefs.getBoolean("audio_cache", true)) return upstream
+        if (!prefs.getBoolean("audio_cache", true)) {
+            return DefaultDataSource.Factory(this, upstream)
+        }
         val capBytes = prefs.getInt("audio_cache_mb", 256).coerceIn(16, 2048) * 1024L * 1024L
-        return try {
+        val httpFactory: DataSource.Factory = try {
             val cache = SimpleCache(
                 File(cacheDir, "audio-cache"),
                 LeastRecentlyUsedCacheEvictor(capBytes),
@@ -250,6 +257,9 @@ class PlaybackService : MediaSessionService() {
             AppLog.swallowed("audio-cache", e)
             upstream
         }
+        // Local files (downloads, Sing renders) never go through the HTTP
+        // cache stack above; DefaultDataSource opens them itself.
+        return DefaultDataSource.Factory(this, httpFactory)
     }
 
     override fun onCreate() {

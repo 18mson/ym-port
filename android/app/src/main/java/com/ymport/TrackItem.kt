@@ -47,6 +47,34 @@ fun queryDisplayName(context: Context, uri: Uri): String? {
 }
 
 
+/**
+ * MIME type for a local audio file URI, by extension. Explicit types keep
+ * ExoPlayer's type inference from having to guess — notably legacy `.ts`
+ * downloads (concatenated MPEG-TS segments, not an HLS playlist) and `.opus`.
+ */
+internal fun localMimeType(uri: String): String? = when (uri.substringAfterLast('.', "").lowercase()) {
+    "m4a" -> "audio/mp4"
+    "opus", "ogg", "oga" -> "audio/ogg"
+    "mp3" -> "audio/mpeg"
+    "wav" -> "audio/wav"
+    "flac" -> "audio/flac"
+    "webm" -> "audio/webm"
+    "ts" -> "video/mp2t"
+    else -> null
+}
+
+/** Whether [uri] is a `file://` URI whose file is no longer on disk. */
+internal fun localFileMissing(uri: String?): Boolean {
+    if (uri == null || !uri.startsWith("file://")) return false
+    return try {
+        // java.net.URI (not android.net.Uri): percent-decoded path, JVM-testable.
+        val path = java.net.URI(uri).path ?: return false
+        !java.io.File(path).isFile
+    } catch (e: Exception) {
+        false
+    }
+}
+
 internal fun fmtMs(ms: Long): String {
     if (ms <= 0) return "0:00"
     val s = ms / 1000

@@ -2568,6 +2568,56 @@ pub struct CoreDownloadResult {
     pub error: String,
 }
 
+/// Progress of the one download in flight ([download_track] fetches one file at a
+/// time): bytes fetched of the current file so far, and whether one is running.
+/// Polled by the UI while the blocking download call runs on another thread.
+#[derive(uniffi::Record)]
+pub struct CoreDownloadProgress {
+    pub done: i64,
+    pub total: i64,
+    pub active: bool,
+}
+
+static DL_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DL_DONE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static DL_TOTAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static DL_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ask the download in flight to stop (checked between chunks; the partial song is
+/// discarded, nothing is saved). No-op when nothing is downloading.
+#[uniffi::export]
+pub fn download_cancel() {
+    DL_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Clears the in-flight progress when the download that set it ends, however it ends
+/// (the `return`s inside `download_track`'s async block exit the function directly).
+struct DownloadGuard;
+impl DownloadGuard {
+    fn new() -> Self {
+        DL_CANCEL.store(false, std::sync::atomic::Ordering::Relaxed);
+        DL_DONE.store(0, std::sync::atomic::Ordering::Relaxed);
+        DL_TOTAL.store(0, std::sync::atomic::Ordering::Relaxed);
+        DL_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
+        DownloadGuard
+    }
+}
+impl Drop for DownloadGuard {
+    fn drop(&mut self) {
+        DL_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The download in flight's progress (see [CoreDownloadProgress]).
+#[uniffi::export]
+pub fn download_progress() -> CoreDownloadProgress {
+    CoreDownloadProgress {
+        done: DL_DONE.load(std::sync::atomic::Ordering::Relaxed) as i64,
+        total: DL_TOTAL.load(std::sync::atomic::Ordering::Relaxed) as i64,
+        active: DL_ACTIVE.load(std::sync::atomic::Ordering::Relaxed),
+    }
+}
+
 /// Download one song with the restored upstream downloader: resolve the
 /// best stream for the chosen format (AAC/Opus, MP3 converted from Opus),
 /// fetch it in-process (same egress the resolver saw, so no 403), embed
@@ -2634,6 +2684,7 @@ pub fn download_track(
     };
     let want_mp3 = format.trim() == "mp3";
     let quality = if format.trim() == "opus" || want_mp3 { "opus" } else { "aac" };
+    let _dl_guard = DownloadGuard::new();
     runtime().block_on(async move {
         // Resolve + fetch, one retry with a fresh resolution on failure
         // (an expired/IP-mismatched URL is the usual cause).
@@ -2652,13 +2703,44 @@ pub fn download_track(
             }
             let resp = proxy::http().get(&stream.url).header("User-Agent", &ua).send().await;
             match resp {
-                Ok(r) if r.status().is_success() => match r.bytes().await {
-                    Ok(b) => {
-                        fetched = Some((b.to_vec(), stream));
-                        break;
+                Ok(r) if r.status().is_success() => {
+                    // Streamed chunk by chunk (the whole file was held only after
+                    // this anyway): progress for the UI, and a cancel that lands
+                    // between chunks, discarding the partial song.
+                    DL_TOTAL.store(r.content_length().unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+                    DL_DONE.store(0, std::sync::atomic::Ordering::Relaxed);
+                    let mut resp = r;
+                    let mut buf: Vec<u8> = Vec::new();
+                    let mut cancelled = false;
+                    let mut chunk_err: Option<String> = None;
+                    loop {
+                        if DL_CANCEL.load(std::sync::atomic::Ordering::Relaxed) {
+                            cancelled = true;
+                            break;
+                        }
+                        match resp.chunk().await {
+                            Ok(Some(chunk)) => {
+                                DL_DONE.fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed);
+                                buf.extend_from_slice(&chunk);
+                            }
+                            Ok(None) => break,
+                            Err(e) => {
+                                chunk_err = Some(format!("{e:#}"));
+                                break;
+                            }
+                        }
                     }
-                    Err(e) => last_err = format!("{e:#}"),
-                },
+                    if cancelled {
+                        return fail("Download cancelled".into());
+                    }
+                    match chunk_err {
+                        Some(e) => last_err = e,
+                        None => {
+                            fetched = Some((buf, stream));
+                            break;
+                        }
+                    }
+                }
                 Ok(r) => last_err = format!("download failed: HTTP {}", r.status()),
                 Err(e) => last_err = format!("{e:#}"),
             }
@@ -3817,6 +3899,170 @@ pub fn recognize_audio(samples: Vec<f32>, sample_rate: i64) -> CoreRecognizeResu
             },
         }
     })
+}
+
+/// One Sing separation model the listener can download (see [sing_models]).
+#[derive(uniffi::Record)]
+pub struct CoreSingModel {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub size: i64,
+}
+
+/// Sing's state for the settings card: whether the chosen model is downloaded,
+/// a download in flight, and why the last attempt failed.
+#[derive(uniffi::Record)]
+pub struct CoreSingStatus {
+    pub supported: bool,
+    pub installed: bool,
+    pub downloading: bool,
+    pub progress_done: i64,
+    pub progress_total: i64,
+    pub error: String,
+    pub disk_bytes: i64,
+    pub model_id: String,
+    pub loaded_model: String,
+}
+
+fn sing_status() -> CoreSingStatus {
+    let (done, total) = sing::install::progress();
+    CoreSingStatus {
+        supported: sing::supported(),
+        installed: sing::install::installed(),
+        downloading: sing::install::running(),
+        progress_done: done as i64,
+        progress_total: total as i64,
+        error: sing::install::error().unwrap_or_default(),
+        disk_bytes: sing::disk_size() as i64,
+        model_id: sing::current_model().id.to_owned(),
+        loaded_model: {
+            #[cfg(target_os = "android")]
+            {
+                sing::android::loaded_model().unwrap_or_default()
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                String::new()
+            }
+        },
+    }
+}
+
+/// The Sing models on offer, in the settings picker's order.
+#[uniffi::export]
+pub fn sing_models() -> Vec<CoreSingModel> {
+    sing::MODELS
+        .iter()
+        .map(|m| CoreSingModel {
+            id: m.id.to_owned(),
+            name: match m.id {
+                "kara_2" => "Lead vocal only".into(),
+                _ => "All vocals".into(),
+            },
+            description: match m.id {
+                "kara_2" => "Takes out the lead vocal, keeps backing vocals and harmonies.".into(),
+                _ => "Takes out all vocals, backing ones too. Works on every song.".into(),
+            },
+            size: m.size as i64,
+        })
+        .collect()
+}
+
+/// Sing's state now (see [CoreSingStatus]).
+#[uniffi::export]
+pub fn sing_get_status() -> CoreSingStatus {
+    sing_status()
+}
+
+/// Choose the Sing model by id (an unknown one is ignored). A loaded session for
+/// another model is dropped, so the next segment reloads.
+#[uniffi::export]
+pub fn sing_set_model(id: String) {
+    sing::set_model(&id);
+    #[cfg(target_os = "android")]
+    sing::android::unload();
+}
+
+/// Download (or repair) the chosen model's files. Blocking until done, cancelled
+/// ([sing_cancel_download]) or failed — call off the main thread and poll
+/// [sing_get_status] for progress. Returns the resulting status.
+#[uniffi::export]
+pub fn sing_download_model() -> CoreSingStatus {
+    if sing::install::begin() {
+        let http = proxy::http();
+        runtime().block_on(async move {
+            sing::install::run(http).await;
+        });
+    }
+    sing_status()
+}
+
+/// Stop a Sing model download in flight.
+#[uniffi::export]
+pub fn sing_cancel_download() {
+    sing::install::cancel();
+}
+
+/// Delete everything Sing downloaded (and unload its session).
+#[uniffi::export]
+pub fn sing_remove_download() -> CoreSingStatus {
+    #[cfg(target_os = "android")]
+    sing::android::unload();
+    let _ = sing::uninstall();
+    sing_status()
+}
+
+/// Point Android Sing at its bundled ONNX Runtime: the app's native library
+/// directory, or "" to load by soname (the loader searches the app's library
+/// path). The app calls this once at start, after loading the library itself.
+#[uniffi::export]
+pub fn sing_init(lib_dir: String) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        sing::android::init(&lib_dir)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = lib_dir;
+        true
+    }
+}
+
+/// One separated segment: the vocal's left/right samples at the model's rate
+/// conversion (the input rate), or the error that stopped it.
+#[derive(uniffi::Record)]
+pub struct CoreSingSegment {
+    pub ok: bool,
+    pub error: String,
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+}
+
+/// Separate one segment of a song (Android in-process engine; see
+/// `sing::android`). Blocking and CPU-heavy: call from the preparation thread,
+/// never the audio/main thread.
+#[uniffi::export]
+pub fn sing_separate_segment(rate: i64, left: Vec<f32>, right: Vec<f32>) -> CoreSingSegment {
+    #[cfg(target_os = "android")]
+    {
+        match sing::android::separate_segment(rate.max(1) as u32, &left, &right) {
+            Ok((l, r)) => CoreSingSegment { ok: true, error: String::new(), left: l, right: r },
+            Err(e) => CoreSingSegment { ok: false, error: format!("{e:#}"), left: Vec::new(), right: Vec::new() },
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (rate, left, right);
+        CoreSingSegment { ok: false, error: "sing: in-process separation is Android-only here".into(), left: Vec::new(), right: Vec::new() }
+    }
+}
+
+/// Drop Sing's loaded ONNX session, returning its memory.
+#[uniffi::export]
+pub fn sing_unload() {
+    #[cfg(target_os = "android")]
+    sing::android::unload();
 }
 
 #[uniffi::export]

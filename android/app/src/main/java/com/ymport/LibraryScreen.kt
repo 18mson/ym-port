@@ -190,8 +190,24 @@ fun LibraryScreen(
                 )
             }
         } else {
-            itemsIndexed(downloads) { index, d ->
-                val item = TrackItem(
+            // Grouped by the folder each file was saved in (its list's folder
+            // when folder-per-list is on, else the loose Downloads folder).
+            val queue = downloads.map {
+                TrackItem(it.id, it.title, it.artist, "", it.thumbUrl, localUri = Uri.fromFile(it.file).toString())
+            }
+            for ((folder, group) in Downloads.groupByFolder(downloads)) {
+                item(key = "dl-folder-$folder") {
+                    Text(
+                        folder,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                items(group) { d ->
+                val index = downloads.indexOf(d).coerceAtLeast(0)
+                val item = queue.getOrNull(index) ?: TrackItem(
                     id = d.id,
                     title = d.title,
                     artist = d.artist,
@@ -199,9 +215,6 @@ fun LibraryScreen(
                     thumbUrl = d.thumbUrl,
                     localUri = Uri.fromFile(d.file).toString()
                 )
-                val queue = downloads.map {
-                    TrackItem(it.id, it.title, it.artist, "", it.thumbUrl, localUri = Uri.fromFile(it.file).toString())
-                }
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(10.dp),
@@ -239,6 +252,7 @@ fun LibraryScreen(
                             Icon(Icons.Default.Delete, contentDescription = "Delete download")
                         }
                     }
+                }
                 }
             }
         }

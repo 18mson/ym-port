@@ -374,6 +374,7 @@ fun JamScreen(
 }
 
 /** Settings › Connections › Transfer from Spotify (engine polls by JSON). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransferSection() {
     val context = LocalContext.current
@@ -396,6 +397,25 @@ fun TransferSection() {
             try {
                 account = JSONObject(withContext(Dispatchers.IO) { transferAccount() })
             } catch (e: Exception) { }
+        }
+    }
+
+    // "Sign in to Spotify": the same WebView window as Google sign-in; it
+    // comes back with the sp_dc cookie value.
+    val spotifySignInLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val value = if (res.resultCode == android.app.Activity.RESULT_OK) {
+            res.data?.getStringExtra(GoogleSignInActivity.EXTRA_COOKIE)
+        } else null
+        if (!value.isNullOrBlank()) {
+            scope.launch {
+                withContext(Dispatchers.IO) { transferSetCookie(value.trim()) }
+                message = "Saved — checking the account…"
+                refreshAccount()
+            }
+        } else {
+            message = "Spotify sign-in cancelled"
         }
     }
 
@@ -450,7 +470,18 @@ fun TransferSection() {
                 placeholder = "sp_dc cookie (optional)",
                 leadingIcon = Icons.Default.VpnKey
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // FlowRow, not Row: three labelled buttons don't fit a narrow
+            // screen, and a Row squeezes the last one into a tall vertical
+            // strip instead of wrapping it whole to the next line.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(onClick = {
+                    spotifySignInLauncher.launch(
+                        GoogleSignInActivity.intent(context, WebSignInSite.Spotify)
+                    )
+                }) { Text("Sign in to Spotify", maxLines = 1, softWrap = false) }
                 OutlinedButton(onClick = {
                     scope.launch {
                         withContext(Dispatchers.IO) { transferSetCookie(spdc.trim()) }
@@ -462,8 +493,8 @@ fun TransferSection() {
                             if (account?.optString("state") == "signedin") return@repeat
                         }
                     }
-                }) { Text("Save cookie") }
-                OutlinedButton(onClick = { refreshAccount() }) { Text("Refresh") }
+                }) { Text("Save cookie", maxLines = 1, softWrap = false) }
+                OutlinedButton(onClick = { refreshAccount() }) { Text("Refresh", maxLines = 1, softWrap = false) }
             }
             // Spotify library (signed in): tap one to use it as the source.
             val library = account?.optJSONArray("library")

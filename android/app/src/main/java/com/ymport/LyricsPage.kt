@@ -609,20 +609,28 @@ fun LyricsPage(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TextButton(onClick = onDownloadClick, enabled = !downloaded && downloadProgress == null) {
+                                // Icon-first status: while downloading just the
+                                // percentage, once downloaded just the check.
                                 Icon(
-                                    if (downloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                                    if (downloaded) Icons.Default.Check else Icons.Default.Download,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (downloaded) MaterialTheme.colorScheme.primary
+                                    else Color.Unspecified
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    when {
-                                        downloaded -> "Downloaded"
-                                        downloadProgress != null -> "Downloading ${(downloadProgress * 100).toInt()}%"
-                                        else -> "Download"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                if (downloadProgress != null) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        "${(downloadProgress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                } else if (!downloaded) {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        "Download",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 IconButton(onClick = onPrev, modifier = Modifier.size(40.dp)) {

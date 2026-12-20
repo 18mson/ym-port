@@ -87,7 +87,7 @@ fn end_with_app() {
 }
 
 /// One segment at the song's `rate` in, its vocal at the same rate out.
-fn separate(sep: &mut Mdx, rate: u32, l: &[f32], r: &[f32]) -> anyhow::Result<(Vec<f32>, Vec<f32>)> {
+pub(crate) fn separate(sep: &mut Mdx, rate: u32, l: &[f32], r: &[f32]) -> anyhow::Result<(Vec<f32>, Vec<f32>)> {
     let n = l.len();
     if n == 0 {
         return Ok((Vec::new(), Vec::new()));
@@ -122,7 +122,7 @@ pub fn resample(l: &[f32], r: &[f32], from: u32, to: u32) -> anyhow::Result<(Vec
 
 /// MDX-Net: the STFT is outside the graph. Input and output `[1, 4, dim_f, dim_t]` with
 /// channels (L re, L im, R re, R im), periodic Hann, hop 1024, centered (reflect pad).
-struct Mdx {
+pub(crate) struct Mdx {
     s: Session,
     m: &'static Model,
     fwd: Arc<dyn RealToComplex<f32>>,
@@ -138,6 +138,13 @@ impl Mdx {
         if ep == Ep::DirectMl {
             ort::util::preload_dylib(runtime.join("DirectML.dll")).map_err(|e| anyhow!("{e}")).context("load DirectML.dll")?;
         }
+        Self::load_from(&lib, model_file, m, ep, threads)
+    }
+
+    /// Load with ONNX Runtime from `lib` itself (a bare soname works too: the dynamic
+    /// loader then searches the app's own library path). Android has no worker process
+    /// to isolate the library in, so the app bundles it and this loads it in-process.
+    pub(crate) fn load_from(lib: &Path, model_file: &Path, m: &'static Model, ep: Ep, threads: usize) -> anyhow::Result<Self> {
         let env = ort::init_from(&lib).map_err(|e| anyhow!("load {}: {e}", lib.display()))?.with_name("ytm-rs-sing").build().map_err(|e| anyhow!("{e}"))?;
         let e = |e: ort::Error<ort::session::builder::SessionBuilder>| anyhow!("{e}");
         let mut b = Session::builder(&env)

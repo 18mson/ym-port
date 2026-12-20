@@ -7,6 +7,8 @@
 //! untouched until vocals for where it is are in; a thread per song decodes a second copy
 //! ahead of playback and has the worker separate it (`source::feed`).
 
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod client;
 pub mod install;
 pub mod proto;

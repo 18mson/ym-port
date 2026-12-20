@@ -5,6 +5,51 @@ All notable changes to ym-port are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-21
+
+### Added
+
+- **Sing (karaoke) completed:** Settings › Sing turns the vocal down (0–100%
+  kept, default 30%) while a song plays. Both MDX-Net models download on
+  demand (lead-vocal and all-vocals) with hash verification, resume of the
+  card while downloading, and removal; ONNX Runtime is bundled in the APK
+  (Gradle `onnxruntime-android`, the app is arm64-only now) and separation
+  runs in-process in the core (`sing::android`) instead of upstream's worker
+  process. The original keeps playing and is swapped for the rendered WAV
+  at the same position once ready (rendered per song/level/model in cache;
+  skipped in Jam rooms and at 100%).
+- **Sign in with Google:** a WebView sign-in window (upstream's login window
+  on Android) that waits for the flow to land on music.youtube.com with its
+  SAPISID cookie and hands the session to the core — device-bound
+  (`__Secure-*PSIDRTS`) cookies are dropped so the copy lasts like a desktop
+  cookie paste. The same window signs in to Spotify for the transfer
+  (`sp_dc`). Cookie pasting remains as the fallback.
+- **Downloads completed:** the core downloads streamed in chunks now, with
+  byte progress polled by the UI and mid-file cancel (the player download
+  button cancels while running; Download-all rows get a Cancel too);
+  **Download liked songs** (auto-download on like and at start, deleted on
+  unlike with cleanup when the file came from liking); **Keep downloaded
+  playlists synced** globally (downloading a playlist turns its keep on);
+  Library › Downloads grouped by the folder each file was saved in.
+
+### Fixed
+
+- **Downloaded songs couldn't play:** the player's data-source factory was
+  HTTP-only (loopback proxy + audio cache), so every `file://` download
+  failed to open through `DefaultHttpDataSource`. Local files now route
+  through `DefaultDataSource` (file/content sources) with an explicit MIME
+  type by extension (`.ts` legacy files included), and a song whose local
+  file vanished falls back to streaming instead of erroring.
+- **Mini player band:** the translucent mini-player card stacked over the
+  swipe-dismiss background and the page behind it showed as a thick band of
+  a different shade across its middle; it is one solid surface card now.
+- **Lyrics download label:** on the lyrics page the download button is
+  icon-first — the percentage alone while downloading, a check icon alone
+  once downloaded.
+- **Spotify buttons:** the transfer card's three buttons are a `FlowRow`
+  now; on narrow screens they wrap whole to the next line instead of the
+  last one being squeezed into a tall vertical strip.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added
