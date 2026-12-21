@@ -42,14 +42,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import uniffi.ytm_core.CoreLyricSource
+import uniffi.ytm_core.CoreLyricsListener
 import uniffi.ytm_core.CoreLyricsSet
 import uniffi.ytm_core.CoreLyricsExtras
 import uniffi.ytm_core.lyricsExtras
 import uniffi.ytm_core.manualLyricsSearch
 import uniffi.ytm_core.saveCustomLyrics
 import uniffi.ytm_core.getLyricsSet
+import uniffi.ytm_core.getLyricsSetStreaming
 import uniffi.ytm_core.contentLanguages
 import androidx.compose.ui.draw.alpha
+
+private fun filterLyricsSet(set: CoreLyricsSet, disabledProviders: Set<String>): CoreLyricsSet {
+    if (disabledProviders.isEmpty()) return set
+    val filtered = set.sources.filter { it.providerKey !in disabledProviders }
+    return if (filtered.size == set.sources.size) set else CoreLyricsSet(filtered, set.error)
+}
 
 suspend fun fetchLyricsFor(
     track: TrackItem,
@@ -61,9 +69,31 @@ suspend fun fetchLyricsFor(
     val set = withContext(Dispatchers.IO) {
         getLyricsSet(track.id, track.title, track.artist, track.album, secs)
     }
-    if (disabledProviders.isEmpty()) return set
-    val filtered = set.sources.filter { it.providerKey !in disabledProviders }
-    return if (filtered.size == set.sources.size) set else CoreLyricsSet(filtered, set.error)
+    return filterLyricsSet(set, disabledProviders)
+}
+
+/** Streams partial lyrics sets on [onPartial] as each provider completes,
+ *  returning the final complete [CoreLyricsSet]. */
+suspend fun fetchLyricsStreaming(
+    track: TrackItem,
+    durationMs: Long,
+    disabledProviders: Set<String> = emptySet(),
+    onPartial: (CoreLyricsSet) -> Unit
+): CoreLyricsSet {
+    val secs = parseDurationSecs(track.duration).takeIf { it > 0 }
+        ?: (durationMs / 1000).takeIf { it > 0 } ?: 0L
+    val listener = object : CoreLyricsListener {
+        override fun onLyrics(set: CoreLyricsSet) {
+            val filtered = filterLyricsSet(set, disabledProviders)
+            if (filtered.sources.isNotEmpty()) {
+                onPartial(filtered)
+            }
+        }
+    }
+    val set = withContext(Dispatchers.IO) {
+        getLyricsSetStreaming(track.id, track.title, track.artist, track.album, secs, listener)
+    }
+    return filterLyricsSet(set, disabledProviders)
 }
 
 
@@ -136,6 +166,7 @@ fun LyricsPage(
     var sources by remember(track.id) { mutableStateOf(initialSources) }
     var error by remember(track.id) { mutableStateOf<String?>(null) }
     var selected by remember(track.id) { mutableIntStateOf(0) }
+    var userPickedSource by remember(track.id) { mutableStateOf(false) }
     var translateOn by remember(track.id) { mutableStateOf(false) }
     // Translation target language, remembered across songs (defaults to the
     // historical "id" so existing users see no change until they pick another).
@@ -241,9 +272,23 @@ fun LyricsPage(
             return@LaunchedEffect
         }
         try {
-            val res = fetchLyricsFor(track, durationMs, disabledProviders)
+            val res = fetchLyricsStreaming(track, durationMs, disabledProviders) { partial ->
+                if (partial.sources.isNotEmpty()) {
+                    val prevKey = sources?.getOrNull(selected)?.providerKey
+                    sources = partial.sources
+                    selected = if (userPickedSource && prevKey != null) {
+                        partial.sources.indexOfFirst { it.providerKey == prevKey }.takeIf { it >= 0 } ?: 0
+                    } else 0
+                }
+            }
             if (res.sources.isEmpty()) error = res.error.ifBlank { "No lyrics for this song" }
-            else sources = res.sources
+            else {
+                val prevKey = sources?.getOrNull(selected)?.providerKey
+                sources = res.sources
+                selected = if (userPickedSource && prevKey != null) {
+                    res.sources.indexOfFirst { it.providerKey == prevKey }.takeIf { it >= 0 } ?: 0
+                } else 0
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -313,7 +358,10 @@ fun LyricsPage(
                         itemsIndexed(srcs) { i, sp ->
                             FilterChip(
                                 selected = i == selected,
-                                onClick = { selected = i },
+                                onClick = {
+                                    userPickedSource = true
+                                    selected = i
+                                },
                                 label = { Text(sp.provider) }
                             )
                         }

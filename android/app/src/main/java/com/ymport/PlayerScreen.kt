@@ -346,10 +346,15 @@ fun PlayerScreen(
         if (track.localUri == null && !previewTried) {
             previewTried = true
             try {
-                previewSources = fetchLyricsFor(
+                previewSources = fetchLyricsStreaming(
                     track, durationMs,
                     context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
-                        .getStringSet("disabled_lyric_providers", emptySet()) ?: emptySet()
+                        .getStringSet("disabled_lyric_providers", emptySet()) ?: emptySet(),
+                    onPartial = { partial ->
+                        if (partial.sources.isNotEmpty()) {
+                            previewSources = partial.sources
+                        }
+                    }
                 ).sources
             } catch (e: CancellationException) {
                 throw e

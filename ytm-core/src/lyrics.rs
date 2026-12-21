@@ -551,6 +551,17 @@ impl Client {
     /// (YouTube Music's own, from `ytm::lyrics`) together, then LRCLib directly if the
     /// stream brought nothing from it.
     pub async fn fetch(&self, q: &Query<'_>, youtube: impl Future<Output = anyhow::Result<Option<String>>>) -> anyhow::Result<LyricsSet> {
+        self.fetch_streaming(q, youtube, |_| {}).await
+    }
+
+    /// Same as [`Self::fetch`], but invokes `on_update` as each provider completes
+    /// with a non-empty sorted `LyricsSet` so the UI can display lyrics immediately.
+    pub async fn fetch_streaming(
+        &self,
+        q: &Query<'_>,
+        youtube: impl Future<Output = anyhow::Result<Option<String>>>,
+        mut on_update: impl FnMut(&LyricsSet),
+    ) -> anyhow::Result<LyricsSet> {
         let netease_on = NETEASE_ENABLED.load(Ordering::Relaxed);
         if let Some((_, _, l)) = self.recent.lock().unwrap().iter().find(|(id, on, _)| id == q.video_id && *on == netease_on) {
             return Ok(l.clone());
@@ -568,43 +579,61 @@ impl Client {
             return Ok(set);
         }
         log::info!("lyrics cache: miss for {}", q.video_id);
-        let netease = async {
-            if netease_on { self.fetch_netease(q).await } else { Ok(vec![]) }
-        };
-        let (stream, unison, youtube, netease) = tokio::join!(self.fetch_stream(q), self.fetch_unison(q), youtube, netease);
         let mut sources = Vec::new();
         // Whether every source answered, a "no lyrics" included: what's kept on disk is
         // only what nothing failed to add to.
         let mut all_ok = true;
-        match stream {
-            Ok((s, clean)) => {
-                all_ok &= clean;
-                sources.extend(s);
+
+        let f_stream = self.fetch_stream(q);
+        let f_unison = self.fetch_unison(q);
+        let f_youtube = youtube;
+        let f_netease = async {
+            if netease_on { self.fetch_netease(q).await } else { Ok(vec![]) }
+        };
+        tokio::pin!(f_stream, f_unison, f_youtube, f_netease);
+        let (mut d_stream, mut d_unison, mut d_youtube, mut d_netease) = (false, false, false, false);
+
+        while !(d_stream && d_unison && d_youtube && d_netease) {
+            let mut added = false;
+            tokio::select! {
+                res = &mut f_stream, if !d_stream => {
+                    d_stream = true;
+                    match res {
+                        Ok((s, clean)) => {
+                            all_ok &= clean;
+                            if !s.is_empty() { sources.extend(s); added = true; }
+                        }
+                        Err(e) => { all_ok = false; log::warn!("better lyrics failed: {e:#}"); }
+                    }
+                }
+                res = &mut f_unison, if !d_unison => {
+                    d_unison = true;
+                    match res {
+                        Ok(s) => if !s.is_empty() { sources.extend(s); added = true; },
+                        Err(e) => { all_ok = false; log::info!("unison: {e:#}"); }
+                    }
+                }
+                res = &mut f_youtube, if !d_youtube => {
+                    d_youtube = true;
+                    match res {
+                        Ok(text) => if let Some(l) = text.and_then(|t| Lyrics::new(Provider::YoutubePlain, parse_plain(&t), None, vec![])) {
+                            sources.push(l);
+                            added = true;
+                        },
+                        Err(e) => { all_ok = false; log::info!("youtube lyrics: {e:#}"); }
+                    }
+                }
+                res = &mut f_netease, if !d_netease => {
+                    d_netease = true;
+                    match res {
+                        Ok(s) => if !s.is_empty() { sources.extend(s); added = true; },
+                        Err(e) => { all_ok = false; log::info!("NetEase lyrics: {e:#}"); }
+                    }
+                }
             }
-            Err(e) => {
-                all_ok = false;
-                log::warn!("better lyrics failed: {e:#}");
-            }
-        }
-        match unison {
-            Ok(s) => sources.extend(s),
-            Err(e) => {
-                all_ok = false;
-                log::info!("unison: {e:#}");
-            }
-        }
-        match youtube {
-            Ok(text) => sources.extend(text.and_then(|t| Lyrics::new(Provider::YoutubePlain, parse_plain(&t), None, vec![]))),
-            Err(e) => {
-                all_ok = false;
-                log::info!("youtube lyrics: {e:#}");
-            }
-        }
-        match netease {
-            Ok(source) => sources.extend(source),
-            Err(err) => {
-                all_ok = false;
-                log::info!("NetEase lyrics: {err:#}");
+            if added && !(d_stream && d_unison && d_youtube && d_netease) {
+                sources.sort_by_key(|l| Provider::ALL.iter().position(|p| *p == l.provider));
+                on_update(&LyricsSet { sources: sources.clone(), incomplete: true });
             }
         }
         // The stream asks LRCLib by YouTube's own title, which misses "Song (Official

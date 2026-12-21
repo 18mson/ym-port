@@ -653,6 +653,29 @@ internal open class UniffiForeignFutureStructVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
 }
+internal interface UniffiCallbackInterfaceCoreLyricsListenerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`set`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("onLyrics", "uniffiFree")
+internal open class UniffiVTableCallbackInterfaceCoreLyricsListener(
+    @JvmField internal var `onLyrics`: UniffiCallbackInterfaceCoreLyricsListenerMethod0? = null,
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+) : Structure() {
+    class UniffiByValue(
+        `onLyrics`: UniffiCallbackInterfaceCoreLyricsListenerMethod0? = null,
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    ): UniffiVTableCallbackInterfaceCoreLyricsListener(`onLyrics`,`uniffiFree`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceCoreLyricsListener) {
+        `onLyrics` = other.`onLyrics`
+        `uniffiFree` = other.`uniffiFree`
+    }
+
+}
+
+
+
+
 
 
 
@@ -971,11 +994,14 @@ internal interface UniffiLib : Library {
             .also { lib: UniffiLib ->
                 uniffiCheckContractApiVersion(lib)
                 uniffiCheckApiChecksums(lib)
+                uniffiCallbackInterfaceCoreLyricsListener.register(lib)
                 }
         }
         
     }
 
+    fun uniffi_ytm_core_fn_init_callback_vtable_corelyricslistener(`vtable`: UniffiVTableCallbackInterfaceCoreLyricsListener,
+    ): Unit
     fun uniffi_ytm_core_fn_func_account_status(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_add_to_playlist(`playlistId`: RustBuffer.ByValue,`videoIds`: RustBuffer.ByValue,`duplicates`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1067,6 +1093,8 @@ internal interface UniffiLib : Library {
     fun uniffi_ytm_core_fn_func_get_core_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_get_lyrics_set(`videoId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`artist`: RustBuffer.ByValue,`album`: RustBuffer.ByValue,`durationSecs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_ytm_core_fn_func_get_lyrics_set_streaming(`videoId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`artist`: RustBuffer.ByValue,`album`: RustBuffer.ByValue,`durationSecs`: Long,`listener`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_ytm_core_fn_func_heatmap(`videoId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1430,6 +1458,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_get_lyrics_set(
     ): Short
+    fun uniffi_ytm_core_checksum_func_get_lyrics_set_streaming(
+    ): Short
     fun uniffi_ytm_core_checksum_func_heatmap(
     ): Short
     fun uniffi_ytm_core_checksum_func_init_core(
@@ -1588,6 +1618,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_ytm_core_checksum_func_upload_audio_file(
     ): Short
+    fun uniffi_ytm_core_checksum_method_corelyricslistener_on_lyrics(
+    ): Short
     fun ffi_ytm_core_uniffi_contract_version(
     ): Int
     
@@ -1740,7 +1772,10 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ytm_core_checksum_func_get_core_version() != 42023.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_ytm_core_checksum_func_get_lyrics_set() != 20418.toShort()) {
+    if (lib.uniffi_ytm_core_checksum_func_get_lyrics_set() != 50041.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_func_get_lyrics_set_streaming() != 54983.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_heatmap() != 8052.toShort()) {
@@ -1978,6 +2013,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ytm_core_checksum_func_upload_audio_file() != 57310.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ytm_core_checksum_method_corelyricslistener_on_lyrics() != 3855.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -4050,6 +4088,96 @@ public object FfiConverterTypeTrackPage: FfiConverterRustBuffer<TrackPage> {
 
 
 
+
+/**
+ * Every lyrics source for a track, timed where the source provides timing
+ * (word/line sync), mirroring the desktop backend's `fetch_lyrics`: the
+ * multi-provider client (Better Lyrics stream, Unison, LRCLib, …) with
+ * YouTube Music's own plain lyrics as the last fallback source.
+ */
+public interface CoreLyricsListener {
+    
+    fun `onLyrics`(`set`: CoreLyricsSet)
+    
+    companion object
+}
+
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceCoreLyricsListener {
+    internal object `onLyrics`: UniffiCallbackInterfaceCoreLyricsListenerMethod0 {
+        override fun callback(`uniffiHandle`: Long,`set`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeCoreLyricsListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`onLyrics`(
+                    FfiConverterTypeCoreLyricsSet.lift(`set`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeCoreLyricsListener.handleMap.remove(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceCoreLyricsListener.UniffiByValue(
+        `onLyrics`,
+        uniffiFree,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_ytm_core_fn_init_callback_vtable_corelyricslistener(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypeCoreLyricsListener: FfiConverterCallbackInterface<CoreLyricsListener>()
+
+
+
+
 /**
  * @suppress
  */
@@ -5074,17 +5202,24 @@ public object FfiConverterSequenceTypeCoreTrack: FfiConverterRustBuffer<List<Cor
     )
     }
     
-
-        /**
-         * Every lyrics source for a track, timed where the source provides timing
-         * (word/line sync), mirroring the desktop backend's `fetch_lyrics`: the
-         * multi-provider client (Better Lyrics stream, Unison, LRCLib, …) with
-         * YouTube Music's own plain lyrics as the last fallback source.
-         */ fun `getLyricsSet`(`videoId`: kotlin.String, `title`: kotlin.String, `artist`: kotlin.String, `album`: kotlin.String, `durationSecs`: kotlin.Long): CoreLyricsSet {
+ fun `getLyricsSet`(`videoId`: kotlin.String, `title`: kotlin.String, `artist`: kotlin.String, `album`: kotlin.String, `durationSecs`: kotlin.Long): CoreLyricsSet {
             return FfiConverterTypeCoreLyricsSet.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_get_lyrics_set(
         FfiConverterString.lower(`videoId`),FfiConverterString.lower(`title`),FfiConverterString.lower(`artist`),FfiConverterString.lower(`album`),FfiConverterLong.lower(`durationSecs`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Same as [`get_lyrics_set`], but delivers partial `CoreLyricsSet` updates to
+         * `listener` as each provider completes so the UI can show lyrics immediately.
+         */ fun `getLyricsSetStreaming`(`videoId`: kotlin.String, `title`: kotlin.String, `artist`: kotlin.String, `album`: kotlin.String, `durationSecs`: kotlin.Long, `listener`: CoreLyricsListener): CoreLyricsSet {
+            return FfiConverterTypeCoreLyricsSet.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_ytm_core_fn_func_get_lyrics_set_streaming(
+        FfiConverterString.lower(`videoId`),FfiConverterString.lower(`title`),FfiConverterString.lower(`artist`),FfiConverterString.lower(`album`),FfiConverterLong.lower(`durationSecs`),FfiConverterTypeCoreLyricsListener.lower(`listener`),_status)
 }
     )
     }

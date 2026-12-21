@@ -50,6 +50,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now; on narrow screens they wrap whole to the next line instead of the
   last one being squeezed into a tall vertical strip.
 
+## [0.5.0] - 2026-12-21
+
+### Added
+
+- **Incremental lyrics loading:** lyrics now appear as soon as the first
+  provider responds (`Client::fetch_streaming` + `get_lyrics_set_streaming`),
+  instead of waiting for every provider to finish. Higher-priority sources
+  that arrive later automatically replace lower-priority ones unless a source
+  chip was selected manually; disk caching still waits for all providers.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added

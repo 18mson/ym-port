@@ -793,6 +793,11 @@ pub fn set_subscribe(channel_id: String, on: bool) -> String {
 /// (word/line sync), mirroring the desktop backend's `fetch_lyrics`: the
 /// multi-provider client (Better Lyrics stream, Unison, LRCLib, …) with
 /// YouTube Music's own plain lyrics as the last fallback source.
+#[uniffi::export(callback_interface)]
+pub trait CoreLyricsListener: Send + Sync {
+    fn on_lyrics(&self, set: CoreLyricsSet);
+}
+
 #[uniffi::export]
 pub fn get_lyrics_set(
     video_id: String,
@@ -800,6 +805,31 @@ pub fn get_lyrics_set(
     artist: String,
     album: String,
     duration_secs: i64,
+) -> CoreLyricsSet {
+    get_lyrics_set_inner(video_id, title, artist, album, duration_secs, None)
+}
+
+/// Same as [`get_lyrics_set`], but delivers partial `CoreLyricsSet` updates to
+/// `listener` as each provider completes so the UI can show lyrics immediately.
+#[uniffi::export]
+pub fn get_lyrics_set_streaming(
+    video_id: String,
+    title: String,
+    artist: String,
+    album: String,
+    duration_secs: i64,
+    listener: Box<dyn CoreLyricsListener>,
+) -> CoreLyricsSet {
+    get_lyrics_set_inner(video_id, title, artist, album, duration_secs, Some(listener))
+}
+
+fn get_lyrics_set_inner(
+    video_id: String,
+    title: String,
+    artist: String,
+    album: String,
+    duration_secs: i64,
+    listener: Option<Box<dyn CoreLyricsListener>>,
 ) -> CoreLyricsSet {
     let video_id = video_id.trim().to_owned();
     if video_id.is_empty() || video_id == "demo" {
@@ -837,7 +867,20 @@ pub fn get_lyrics_set(
                 return CoreLyricsSet { sources, error: String::new() };
             }
         }
-        match client.fetch(&query, ytm::lyrics(&api, &video_id)).await {
+        let res = match listener {
+            Some(cb) => {
+                client
+                    .fetch_streaming(&query, ytm::lyrics(&api, &video_id), |partial| {
+                        let sources = lyrics_sources_to_core(partial.clone());
+                        if !sources.is_empty() {
+                            cb.on_lyrics(CoreLyricsSet { sources, error: String::new() });
+                        }
+                    })
+                    .await
+            }
+            None => client.fetch(&query, ytm::lyrics(&api, &video_id)).await,
+        };
+        match res {
             Ok(set) => {
                 let sources = lyrics_sources_to_core(set);
                 let error = if sources.is_empty() {
